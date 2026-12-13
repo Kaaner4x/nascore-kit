@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>nascore</ToolCommandName>
+    <PackageId>Nascore.CLI</PackageId>
+    <Description>Interactive ASP.NET Core architecture scaffolding tool.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Spectre.Console.Cli" />
+    <ProjectReference Include="..\Nascore.Generators\Nascore.Generators.csproj" />
+  </ItemGroup>
+</Project>

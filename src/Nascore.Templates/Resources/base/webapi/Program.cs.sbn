@@ -1,0 +1,12 @@
+// <nascore:usings>
+
+var builder = WebApplication.CreateBuilder(args);
+// <nascore:services>
+
+var app = builder.Build();
+// <nascore:middleware>
+
+app.MapGet("/", () => "{{ project_name }} çalışıyor");
+// <nascore:endpoints>
+
+app.Run();

@@ -426,3 +426,25 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+# JetBrains Rider / IntelliJ
+.idea/
+*.sw?
+# Yerel gizli bilgiler ve ortam dosyaları
+.env.*
+!.env.example
+*.local.json
+secrets.json
+# Test ve kapsam çıktıları
+TestResults/
+coverage/
+*.received.*
+*.received/
+# Matrix testlerinin ürettiği örnek projeler
+.nascore-out/
+tmp-generated/
+# OS
+.DS_Store
+Thumbs.db
+
+# Obsidian
+.obsidian/

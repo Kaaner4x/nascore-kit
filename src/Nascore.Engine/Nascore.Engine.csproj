@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Nascore.Catalog\Nascore.Catalog.csproj" />
+  </ItemGroup>
+</Project>

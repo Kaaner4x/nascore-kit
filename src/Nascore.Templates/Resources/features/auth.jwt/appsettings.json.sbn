@@ -1,0 +1,7 @@
+{
+  "Jwt": {
+    "Issuer": "{{ project_name }}",
+    "Audience": "{{ project_name }}",
+    "Key": ""
+  }
+}

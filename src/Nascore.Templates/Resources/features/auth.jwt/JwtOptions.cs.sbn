@@ -1,0 +1,12 @@
+namespace {{ project_name }}.Auth;
+
+public sealed class JwtOptions
+{
+    public const string SectionName = "Jwt";
+
+    public string Issuer { get; set; } = "{{ project_name }}";
+    public string Audience { get; set; } = "{{ project_name }}";
+
+    /// <summary>Gizli anahtar. Repoya yazmayın: dotnet user-secrets set "Jwt:Key" "..."</summary>
+    public string Key { get; set; } = string.Empty;
+}

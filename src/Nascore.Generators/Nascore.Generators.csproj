@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Scriban" />
+    <ProjectReference Include="..\Nascore.Engine\Nascore.Engine.csproj" />
+    <ProjectReference Include="..\Nascore.Templates\Nascore.Templates.csproj" />
+  </ItemGroup>
+</Project>
