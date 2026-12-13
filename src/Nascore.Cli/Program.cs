@@ -1,4 +1,4 @@
-﻿using Nascore.Cli.Commands;
+using Nascore.Cli.Commands;
 using Spectre.Console.Cli;
 
 var app = new CommandApp();
