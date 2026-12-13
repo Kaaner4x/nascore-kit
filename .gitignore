@@ -429,22 +429,26 @@ FodyWeavers.xsd
 # JetBrains Rider / IntelliJ
 .idea/
 *.sw?
-# Yerel gizli bilgiler ve ortam dosyaları
+# Yerel gizli bilgiler ve ortam dosyalarÄ±
 .env.*
 !.env.example
 *.local.json
 secrets.json
-# Test ve kapsam çıktıları
+# Test ve kapsam Ã§Ä±ktÄ±larÄ±
 TestResults/
 coverage/
 *.received.*
 *.received/
-# Matrix testlerinin ürettiği örnek projeler
+# Matrix testlerinin Ã¼rettiÄŸi Ã¶rnek projeler
 .nascore-out/
 tmp-generated/
 # OS
 .DS_Store
 Thumbs.db
 
-# Obsidian
-.obsidian/
+# Obsidian (ayarlar izlenir, kişisel durum ve eklenti ikilileri izlenmez)
+.obsidian/workspace*.json
+.obsidian/cache
+.obsidian/graph.json
+.obsidian/plugins/*/*
+!.obsidian/plugins/*/data.json

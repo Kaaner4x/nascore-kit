@@ -1,0 +1,14 @@
+{
+  "commitMessage": "docs: vault yedeği {{date}}",
+  "autoCommitMessage": "docs: vault yedeği {{date}}",
+  "commitDateFormat": "YYYY-MM-DD HH:mm",
+  "autoSaveInterval": 10,
+  "autoPushInterval": 0,
+  "autoPullInterval": 10,
+  "autoPullOnBoot": true,
+  "disablePush": false,
+  "pullBeforePush": true,
+  "syncMethod": "merge",
+  "showStatusBar": true,
+  "listChangedFilesInMessageBody": true
+}
