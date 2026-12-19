@@ -1,0 +1,46 @@
+id: auth.jwt
+category: auth
+displayName: JWT Bearer
+tier: core
+lastReviewed: "2026-12-19"
+summary:
+  tr: "Durumsuz (stateless) token tabanlı kimlik doğrulama."
+whenToUse:
+  tr:
+    - "Web API, mobil uygulama ve SPA backend'leri"
+    - "Mikroservisler arası kimlik taşıma"
+pros:
+  tr:
+    - "Durumsuz, yatay ölçeklemesi kolay"
+    - "Farklı istemci türleriyle uyumlu"
+cons:
+  tr:
+    - "Token iptali için refresh token veya kara liste gerekir"
+    - "Gizli anahtar yönetimi dikkat ister"
+requires: []
+conflicts:
+  - auth.cookie
+suggests: []
+alternatives:
+  - auth.cookie
+packages:
+  - id: Microsoft.AspNetCore.Authentication.JwtBearer
+    versionsByTfm:
+      net8.0: "8.0.11"
+      net10.0: "10.0.0"
+files:
+  - template: features/auth.jwt/JwtOptions.cs.sbn
+    target: Auth/JwtOptions.cs
+patches:
+  - file: Program.cs
+    slot: usings
+    template: features/auth.jwt/usings.sbn
+  - file: Program.cs
+    slot: services
+    template: features/auth.jwt/services.sbn
+  - file: Program.cs
+    slot: middleware
+    template: features/auth.jwt/middleware.sbn
+jsonMerges:
+  - file: appsettings.json
+    template: features/auth.jwt/appsettings.json.sbn

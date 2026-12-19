@@ -1,0 +1,32 @@
+id: mod.healthchecks
+category: modules
+displayName: Health Checks
+tier: core
+lastReviewed: "2026-12-19"
+summary:
+  tr: "Uygulama ve bağımlılıkların sağlık durumunu /health ucunda sunar."
+whenToUse:
+  tr:
+    - "Docker, Kubernetes ve bulut dağıtımları"
+    - "Uptime izleme ve yük dengeleyici kontrolleri"
+pros:
+  tr:
+    - "ASP.NET Core içinde yerleşik gelir"
+    - "DB ve dış servis kontrolleriyle kolayca genişletilir"
+cons:
+  tr:
+    - "Detaylı çıktıların üretimde korunması gerekir"
+requires: []
+conflicts: []
+suggests: []
+alternatives: []
+packages: []
+files: []
+patches:
+  - file: Program.cs
+    slot: services
+    template: features/mod.healthchecks/services.sbn
+  - file: Program.cs
+    slot: endpoints
+    template: features/mod.healthchecks/endpoints.sbn
+jsonMerges: []

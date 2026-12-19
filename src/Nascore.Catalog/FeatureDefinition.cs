@@ -14,8 +14,17 @@ public sealed record JsonMergeTemplate(string File, string Template);
 
 public sealed record FeatureDefinition(string Id, string DisplayName)
 {
+    public string Category { get; init; } = string.Empty;
+    public string Tier { get; init; } = "common";
+    public string? LastReviewed { get; init; }
+    public IReadOnlyDictionary<string, string> Summary { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> WhenToUse { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Pros { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Cons { get; init; } = new Dictionary<string, IReadOnlyList<string>>();
     public IReadOnlyList<string> Requires { get; init; } = [];
     public IReadOnlyList<string> Conflicts { get; init; } = [];
+    public IReadOnlyList<string> Suggests { get; init; } = [];
+    public IReadOnlyList<string> Alternatives { get; init; } = [];
     public IReadOnlyList<PackageRef> Packages { get; init; } = [];
     public IReadOnlyList<FileTemplate> Files { get; init; } = [];
     public IReadOnlyList<PatchTemplate> Patches { get; init; } = [];

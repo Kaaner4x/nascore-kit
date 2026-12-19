@@ -1,0 +1,38 @@
+id: auth.cookie
+category: auth
+displayName: Cookie Authentication
+tier: core
+lastReviewed: "2026-12-19"
+summary:
+  tr: "Tarayıcı oturumu için şifreli çerez tabanlı kimlik doğrulama."
+whenToUse:
+  tr:
+    - "ASP.NET Core MVC ve Razor Pages uygulamaları"
+    - "Aynı alan adında çalışan sunucu taraflı web siteleri"
+pros:
+  tr:
+    - "Tarayıcıda otomatik yönetilir"
+    - "HttpOnly çerez ile XSS'e karşı korumalı"
+cons:
+  tr:
+    - "Mobil veya üçüncü taraf istemcilerde kullanımı zor"
+    - "CSRF koruması gerektirir"
+requires: []
+conflicts:
+  - auth.jwt
+suggests: []
+alternatives:
+  - auth.jwt
+packages: []
+files: []
+patches:
+  - file: Program.cs
+    slot: usings
+    template: features/auth.cookie/usings.sbn
+  - file: Program.cs
+    slot: services
+    template: features/auth.cookie/services.sbn
+  - file: Program.cs
+    slot: middleware
+    template: features/auth.cookie/middleware.sbn
+jsonMerges: []
