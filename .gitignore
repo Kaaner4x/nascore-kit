@@ -454,3 +454,8 @@ Thumbs.db
 .obsidian/graph.json
 .obsidian/plugins/*/*
 !.obsidian/plugins/*/data.json
+
+# Yerel skill dosyaları
+skills/
+.agents/
+*.tmp.md
