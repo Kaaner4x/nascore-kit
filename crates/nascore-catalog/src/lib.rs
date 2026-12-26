@@ -36,14 +36,76 @@ pub enum CatalogError {
         source_name: String,
     },
 
+    #[error("invalid value '{value}' for manifest field '{field}': {source_name}")]
+    InvalidField {
+        field: &'static str,
+        value: String,
+        source_name: String,
+    },
+
     #[error("duplicate feature id: {0}")]
     DuplicateId(String),
+
+    #[error("duplicate blueprint id: {0}")]
+    DuplicateBlueprintId(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackageFormat {
+    Csproj,
+    PackageJson,
+    CargoToml,
+}
+
+impl PackageFormat {
+    fn parse(value: &str, source_name: &str) -> Result<Self, CatalogError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "csproj" => Ok(Self::Csproj),
+            "package-json" | "package_json" | "npm" => Ok(Self::PackageJson),
+            "cargo-toml" | "cargo_toml" | "cargo" => Ok(Self::CargoToml),
+            other => Err(CatalogError::InvalidField {
+                field: "packageTarget.format",
+                value: other.to_string(),
+                source_name: source_name.to_string(),
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageTarget {
+    pub file: String,
+    pub format: PackageFormat,
+    pub version_option: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlueprintOption {
+    pub name: String,
+    pub label: String,
+    pub default: Option<String>,
+    pub choices: Vec<String>,
+    pub required: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageRef {
     pub id: String,
-    pub versions_by_tfm: BTreeMap<String, String>,
+    pub version: Option<String>,
+    pub versions_by_target: BTreeMap<String, String>,
+    pub dev: bool,
+}
+
+impl PackageRef {
+    #[must_use]
+    pub fn resolve_version(&self, target_key: Option<&str>) -> Option<&str> {
+        if let Some(key) = target_key
+            && let Some(ver) = self.versions_by_target.get(key)
+        {
+            return Some(ver.as_str());
+        }
+        self.version.as_deref()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,12 +128,54 @@ pub struct JsonMergeTemplate {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlueprintDefinition {
+    pub id: String,
+    pub display_name: String,
+    pub stack: String,
+    pub category: String,
+    pub tier: String,
+    pub last_reviewed: Option<String>,
+    pub summary: BTreeMap<String, String>,
+    pub options: Vec<BlueprintOption>,
+    pub files: Vec<FileTemplate>,
+    pub default_features: Vec<String>,
+    pub package_target: Option<PackageTarget>,
+    pub required_tools: Vec<String>,
+}
+
+impl BlueprintDefinition {
+    #[must_use]
+    pub fn minimal(
+        id: impl Into<String>,
+        display_name: impl Into<String>,
+        stack: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            display_name: display_name.into(),
+            stack: stack.into(),
+            category: String::new(),
+            tier: "core".to_string(),
+            last_reviewed: None,
+            summary: BTreeMap::new(),
+            options: Vec::new(),
+            files: Vec::new(),
+            default_features: Vec::new(),
+            package_target: None,
+            required_tools: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeatureDefinition {
     pub id: String,
     pub display_name: String,
     pub category: String,
     pub tier: String,
     pub last_reviewed: Option<String>,
+    pub blueprints: Vec<String>,
+    pub stacks: Vec<String>,
     pub summary: BTreeMap<String, String>,
     pub when_to_use: BTreeMap<String, Vec<String>>,
     pub pros: BTreeMap<String, Vec<String>>,
@@ -95,6 +199,8 @@ impl FeatureDefinition {
             category: String::new(),
             tier: "common".to_string(),
             last_reviewed: None,
+            blueprints: Vec::new(),
+            stacks: Vec::new(),
             summary: BTreeMap::new(),
             when_to_use: BTreeMap::new(),
             pros: BTreeMap::new(),
@@ -108,6 +214,58 @@ impl FeatureDefinition {
             patches: Vec::new(),
             json_merges: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn is_universal(&self) -> bool {
+        self.blueprints.is_empty() && self.stacks.is_empty()
+    }
+
+    #[must_use]
+    pub fn supports_blueprint(&self, blueprint: &BlueprintDefinition) -> bool {
+        if self.is_universal() {
+            return true;
+        }
+        self.blueprints.iter().any(|b| b == &blueprint.id)
+            || self.stacks.iter().any(|s| s == &blueprint.stack)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BlueprintRegistry {
+    blueprints: BTreeMap<String, BlueprintDefinition>,
+}
+
+impl BlueprintRegistry {
+    pub fn new(items: impl IntoIterator<Item = BlueprintDefinition>) -> Result<Self, CatalogError> {
+        let mut blueprints = BTreeMap::new();
+        for item in items {
+            if blueprints.contains_key(&item.id) {
+                return Err(CatalogError::DuplicateBlueprintId(item.id));
+            }
+            blueprints.insert(item.id.clone(), item);
+        }
+        Ok(Self { blueprints })
+    }
+
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<&BlueprintDefinition> {
+        self.blueprints.get(id)
+    }
+
+    #[must_use]
+    pub fn all(&self) -> Vec<&BlueprintDefinition> {
+        self.blueprints.values().collect()
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.blueprints.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.blueprints.is_empty()
     }
 }
 
@@ -153,10 +311,49 @@ impl FeatureRegistry {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct Catalog {
+    pub blueprints: BlueprintRegistry,
+    pub features: FeatureRegistry,
+}
+
+impl Catalog {
+    pub fn new(
+        blueprints: impl IntoIterator<Item = BlueprintDefinition>,
+        features: impl IntoIterator<Item = FeatureDefinition>,
+    ) -> Result<Self, CatalogError> {
+        Ok(Self {
+            blueprints: BlueprintRegistry::new(blueprints)?,
+            features: FeatureRegistry::new(features)?,
+        })
+    }
+
+    pub fn load_default() -> Result<Self, CatalogError> {
+        CatalogLoader::load_embedded_catalog()
+    }
+
+    #[must_use]
+    pub fn features_for_blueprint(
+        &self,
+        blueprint: &BlueprintDefinition,
+    ) -> Vec<&FeatureDefinition> {
+        self.features
+            .all()
+            .into_iter()
+            .filter(|f| f.supports_blueprint(blueprint))
+            .collect()
+    }
+}
+
+enum ManifestKind {
+    Blueprint,
+    Feature,
+}
+
 pub struct CatalogLoader;
 
 impl CatalogLoader {
-    pub fn load_embedded() -> Result<FeatureRegistry, CatalogError> {
+    pub fn load_embedded_catalog() -> Result<Catalog, CatalogError> {
         let mut yaml_entries = Vec::new();
         collect_embedded_yaml(&EMBEDDED_CATALOG, &mut yaml_entries);
         yaml_entries.sort_by(|a, b| a.0.cmp(&b.0));
@@ -165,15 +362,23 @@ impl CatalogLoader {
             return Err(CatalogError::EmptyEmbeddedCatalog);
         }
 
-        let mut features = Vec::with_capacity(yaml_entries.len());
+        let mut blueprints = Vec::new();
+        let mut features = Vec::new();
         for (path, content) in yaml_entries {
-            features.push(Self::parse_yaml(content, &path)?);
+            match detect_manifest_kind(content, Path::new(&path), &path)? {
+                ManifestKind::Blueprint => {
+                    blueprints.push(Self::parse_blueprint_yaml(content, &path)?);
+                }
+                ManifestKind::Feature => {
+                    features.push(Self::parse_yaml(content, &path)?);
+                }
+            }
         }
 
-        FeatureRegistry::new(features)
+        Catalog::new(blueprints, features)
     }
 
-    pub fn load_from_directory(dir: &Path) -> Result<FeatureRegistry, CatalogError> {
+    pub fn load_catalog_from_directory(dir: &Path) -> Result<Catalog, CatalogError> {
         if !dir.is_dir() {
             return Err(CatalogError::DirectoryNotFound(dir.display().to_string()));
         }
@@ -182,16 +387,142 @@ impl CatalogLoader {
         collect_disk_yaml(dir, &mut paths)?;
         paths.sort();
 
-        let mut features = Vec::with_capacity(paths.len());
+        let mut blueprints = Vec::new();
+        let mut features = Vec::new();
         for path in paths {
+            let source_name = path.display().to_string();
             let text = fs::read_to_string(&path).map_err(|source| CatalogError::Io {
-                path: path.display().to_string(),
+                path: source_name.clone(),
                 source,
             })?;
-            features.push(Self::parse_yaml(&text, &path.display().to_string())?);
+            let rel_path = path.strip_prefix(dir).unwrap_or(&path);
+            match detect_manifest_kind(&text, rel_path, &source_name)? {
+                ManifestKind::Blueprint => {
+                    blueprints.push(Self::parse_blueprint_yaml(&text, &source_name)?);
+                }
+                ManifestKind::Feature => {
+                    features.push(Self::parse_yaml(&text, &source_name)?);
+                }
+            }
         }
 
-        FeatureRegistry::new(features)
+        Catalog::new(blueprints, features)
+    }
+
+    pub fn load_embedded() -> Result<FeatureRegistry, CatalogError> {
+        Ok(Self::load_embedded_catalog()?.features)
+    }
+
+    pub fn load_from_directory(dir: &Path) -> Result<FeatureRegistry, CatalogError> {
+        Ok(Self::load_catalog_from_directory(dir)?.features)
+    }
+
+    pub fn parse_blueprint_yaml(
+        yaml: &str,
+        source_name: &str,
+    ) -> Result<BlueprintDefinition, CatalogError> {
+        if yaml.trim().is_empty() {
+            return Err(CatalogError::Parse {
+                source_name: source_name.to_string(),
+                message: "empty manifest".to_string(),
+            });
+        }
+
+        let dto: BlueprintManifestDto =
+            serde_yml::from_str(yaml).map_err(|err| CatalogError::Parse {
+                source_name: source_name.to_string(),
+                message: err.to_string(),
+            })?;
+
+        let id = require_non_empty(dto.id, "id", "<unknown>", source_name)?;
+        let display_name = require_non_empty(dto.display_name, "displayName", &id, source_name)?;
+        let stack = require_non_empty(dto.stack, "stack", &id, source_name)?;
+
+        let tier = match dto.tier {
+            Some(t) if !t.trim().is_empty() => t,
+            _ => "core".to_string(),
+        };
+
+        let mut seen_options = std::collections::BTreeSet::new();
+        let options = dto
+            .options
+            .unwrap_or_default()
+            .into_iter()
+            .map(|o| {
+                let name = require_non_empty(o.name, "options.name", &id, source_name)?;
+                if !seen_options.insert(name.clone()) {
+                    return Err(CatalogError::InvalidField {
+                        field: "options.name",
+                        value: name,
+                        source_name: source_name.to_string(),
+                    });
+                }
+                let label = match o.label {
+                    Some(l) if !l.trim().is_empty() => l,
+                    _ => name.clone(),
+                };
+                let choices = o.choices.unwrap_or_default();
+                if let Some(ref def) = o.default
+                    && !choices.is_empty()
+                    && !choices.iter().any(|c| c == def)
+                {
+                    return Err(CatalogError::InvalidField {
+                        field: "options.default",
+                        value: def.clone(),
+                        source_name: source_name.to_string(),
+                    });
+                }
+                Ok(BlueprintOption {
+                    name,
+                    label,
+                    default: o.default,
+                    choices,
+                    required: o.required.unwrap_or(false),
+                })
+            })
+            .collect::<Result<Vec<_>, CatalogError>>()?;
+
+        let files = dto
+            .files
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| {
+                Ok(FileTemplate {
+                    template: require_non_empty(f.template, "files.template", &id, source_name)?,
+                    target: require_non_empty(f.target, "files.target", &id, source_name)?,
+                })
+            })
+            .collect::<Result<Vec<_>, CatalogError>>()?;
+
+        let package_target = match dto.package_target {
+            Some(pt) => {
+                let file = require_non_empty(pt.file, "packageTarget.file", &id, source_name)?;
+                let format_str =
+                    require_non_empty(pt.format, "packageTarget.format", &id, source_name)?;
+                let format = PackageFormat::parse(&format_str, source_name)?;
+                Some(PackageTarget {
+                    file,
+                    format,
+                    version_option: pt.version_option,
+                })
+            }
+            None => None,
+        };
+
+        Ok(BlueprintDefinition {
+            id,
+            display_name,
+            stack,
+            category: dto.category.unwrap_or_default(),
+            tier,
+            last_reviewed: dto.last_reviewed,
+            summary: dto.summary.unwrap_or_default(),
+            options,
+            files,
+            default_features: dto.default_features.unwrap_or_default(),
+            package_target,
+            required_tools: dto.required_tools.unwrap_or_default(),
+        })
     }
 
     pub fn parse_yaml(yaml: &str, source_name: &str) -> Result<FeatureDefinition, CatalogError> {
@@ -224,7 +555,9 @@ impl CatalogLoader {
                 let pkg_id = require_non_empty(p.id, "packages.id", &id, source_name)?;
                 Ok(PackageRef {
                     id: pkg_id,
-                    versions_by_tfm: p.versions_by_tfm.unwrap_or_default(),
+                    version: p.version,
+                    versions_by_target: p.versions_by_target.unwrap_or_default(),
+                    dev: p.dev.unwrap_or(false),
                 })
             })
             .collect::<Result<Vec<_>, CatalogError>>()?;
@@ -277,6 +610,8 @@ impl CatalogLoader {
             category: dto.category.unwrap_or_default(),
             tier,
             last_reviewed: dto.last_reviewed,
+            blueprints: dto.blueprints.unwrap_or_default(),
+            stacks: dto.stacks.unwrap_or_default(),
             summary: dto.summary.unwrap_or_default(),
             when_to_use: dto.when_to_use.unwrap_or_default(),
             pros: dto.pros.unwrap_or_default(),
@@ -290,6 +625,45 @@ impl CatalogLoader {
             patches,
             json_merges,
         })
+    }
+}
+
+fn detect_manifest_kind(
+    yaml: &str,
+    path: &Path,
+    source_name: &str,
+) -> Result<ManifestKind, CatalogError> {
+    if yaml.trim().is_empty() {
+        return Err(CatalogError::Parse {
+            source_name: source_name.to_string(),
+            message: "empty manifest".to_string(),
+        });
+    }
+
+    let header: ManifestHeaderDto =
+        serde_yml::from_str(yaml).map_err(|err| CatalogError::Parse {
+            source_name: source_name.to_string(),
+            message: err.to_string(),
+        })?;
+
+    match header.kind.as_deref().map(str::trim) {
+        Some("blueprint") => Ok(ManifestKind::Blueprint),
+        Some("feature") => Ok(ManifestKind::Feature),
+        Some(other) => Err(CatalogError::InvalidField {
+            field: "kind",
+            value: other.to_string(),
+            source_name: source_name.to_string(),
+        }),
+        None => {
+            let in_blueprints_dir = path
+                .components()
+                .any(|c| c.as_os_str().eq_ignore_ascii_case("blueprints"));
+            if in_blueprints_dir {
+                Ok(ManifestKind::Blueprint)
+            } else {
+                Ok(ManifestKind::Feature)
+            }
+        }
     }
 }
 
@@ -350,6 +724,46 @@ fn collect_disk_yaml(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()
 }
 
 #[derive(Debug, Deserialize)]
+struct ManifestHeaderDto {
+    kind: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BlueprintManifestDto {
+    id: Option<String>,
+    display_name: Option<String>,
+    stack: Option<String>,
+    category: Option<String>,
+    tier: Option<String>,
+    last_reviewed: Option<String>,
+    summary: Option<BTreeMap<String, String>>,
+    options: Option<Vec<BlueprintOptionDto>>,
+    files: Option<Vec<FileTemplateDto>>,
+    default_features: Option<Vec<String>>,
+    package_target: Option<PackageTargetDto>,
+    required_tools: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BlueprintOptionDto {
+    name: Option<String>,
+    label: Option<String>,
+    default: Option<String>,
+    choices: Option<Vec<String>>,
+    required: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PackageTargetDto {
+    file: Option<String>,
+    format: Option<String>,
+    version_option: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FeatureManifestDto {
     id: Option<String>,
@@ -357,6 +771,8 @@ struct FeatureManifestDto {
     display_name: Option<String>,
     tier: Option<String>,
     last_reviewed: Option<String>,
+    blueprints: Option<Vec<String>>,
+    stacks: Option<Vec<String>>,
     summary: Option<BTreeMap<String, String>>,
     when_to_use: Option<BTreeMap<String, Vec<String>>>,
     pros: Option<BTreeMap<String, Vec<String>>>,
@@ -375,7 +791,10 @@ struct FeatureManifestDto {
 #[serde(rename_all = "camelCase")]
 struct PackageRefDto {
     id: Option<String>,
-    versions_by_tfm: Option<BTreeMap<String, String>>,
+    version: Option<String>,
+    #[serde(alias = "versionsByTfm")]
+    versions_by_target: Option<BTreeMap<String, String>>,
+    dev: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -405,21 +824,93 @@ mod tests {
     use super::*;
 
     #[test]
-    fn load_embedded_loads_all_initial_manifests() {
-        let registry = CatalogLoader::load_embedded().expect("embedded catalog should load");
+    fn load_embedded_catalog_loads_blueprints_and_features() {
+        let catalog = Catalog::load_default().expect("embedded catalog should load");
 
-        let jwt = registry.get("auth.jwt").expect("auth.jwt should exist");
+        let dotnet = catalog
+            .blueprints
+            .get("dotnet.webapi")
+            .expect("dotnet.webapi blueprint should exist");
+        assert_eq!(dotnet.stack, "dotnet");
+        assert_eq!(dotnet.options.len(), 1);
+        assert_eq!(dotnet.options[0].name, "tfm");
+        assert_eq!(
+            dotnet.package_target.as_ref().map(|p| p.format),
+            Some(PackageFormat::Csproj)
+        );
+
+        let node = catalog
+            .blueprints
+            .get("node.api")
+            .expect("node.api blueprint should exist");
+        assert_eq!(node.stack, "node");
+        assert_eq!(
+            node.package_target.as_ref().map(|p| p.format),
+            Some(PackageFormat::PackageJson)
+        );
+
+        let jwt = catalog
+            .features
+            .get("auth.jwt")
+            .expect("auth.jwt should exist");
         assert_eq!(jwt.display_name, "JWT Bearer");
         assert_eq!(jwt.category, "auth");
         assert_eq!(jwt.tier, "core");
         assert!(jwt.conflicts.contains(&"auth.cookie".to_string()));
         assert_eq!(jwt.packages.len(), 1);
-        assert_eq!(jwt.packages[0].versions_by_tfm["net8.0"], "8.0.11");
-        assert_eq!(jwt.packages[0].versions_by_tfm["net10.0"], "10.0.0");
-        assert!(jwt.summary.contains_key("tr"));
+        assert_eq!(jwt.packages[0].versions_by_target["net8.0"], "8.0.11");
+        assert_eq!(jwt.packages[0].versions_by_target["net10.0"], "10.0.0");
+        assert!(jwt.supports_blueprint(dotnet));
+        assert!(!jwt.supports_blueprint(node));
 
-        assert!(registry.get("auth.cookie").is_some());
-        assert!(registry.get("mod.healthchecks").is_some());
+        let docker = catalog
+            .features
+            .get("mod.docker")
+            .expect("mod.docker should exist");
+        assert!(docker.is_universal());
+        assert!(docker.supports_blueprint(dotnet));
+        assert!(docker.supports_blueprint(node));
+
+        assert!(catalog.features.get("auth.cookie").is_some());
+        assert!(catalog.features.get("mod.healthchecks").is_some());
+    }
+
+    #[test]
+    fn feature_supports_blueprint_matches_stack_and_universal() {
+        let dotnet = BlueprintDefinition::minimal("dotnet.webapi", "Web API", "dotnet");
+        let rust_bp = BlueprintDefinition::minimal("rust.axum", "Axum API", "rust");
+
+        let mut stack_feature = FeatureDefinition::minimal("obs.otel", "OpenTelemetry");
+        stack_feature.stacks.push("dotnet".to_string());
+        assert!(stack_feature.supports_blueprint(&dotnet));
+        assert!(!stack_feature.supports_blueprint(&rust_bp));
+
+        let universal = FeatureDefinition::minimal("mod.docker", "Docker");
+        assert!(universal.supports_blueprint(&dotnet));
+        assert!(universal.supports_blueprint(&rust_bp));
+    }
+
+    #[test]
+    fn package_ref_supports_legacy_versions_by_tfm_alias_and_default_version() {
+        let yaml = r#"
+id: test.pkg
+displayName: Test Pkg
+packages:
+  - id: Legacy.Pkg
+    versionsByTfm:
+      net8.0: "8.0.0"
+  - id: Fixed.Pkg
+    version: "^1.2.3"
+    dev: true
+"#;
+        let feature = CatalogLoader::parse_yaml(yaml, "<test>").expect("parse");
+        assert_eq!(
+            feature.packages[0].resolve_version(Some("net8.0")),
+            Some("8.0.0")
+        );
+        assert_eq!(feature.packages[0].resolve_version(Some("net10.0")), None);
+        assert_eq!(feature.packages[1].resolve_version(None), Some("^1.2.3"));
+        assert!(feature.packages[1].dev);
     }
 
     #[test]
@@ -428,6 +919,37 @@ mod tests {
         assert!(matches!(
             err,
             CatalogError::MissingField { field: "id", .. }
+        ));
+    }
+
+    #[test]
+    fn parse_blueprint_missing_stack_fails() {
+        let yaml = "kind: blueprint\nid: test.bp\ndisplayName: Test BP\n";
+        let err = CatalogLoader::parse_blueprint_yaml(yaml, "<test>").unwrap_err();
+        assert!(matches!(
+            err,
+            CatalogError::MissingField { field: "stack", .. }
+        ));
+    }
+
+    #[test]
+    fn parse_blueprint_invalid_package_format_fails() {
+        let yaml = r"
+kind: blueprint
+id: test.bp
+displayName: Test BP
+stack: python
+packageTarget:
+  file: pyproject.toml
+  format: unknown-fmt
+";
+        let err = CatalogLoader::parse_blueprint_yaml(yaml, "<test>").unwrap_err();
+        assert!(matches!(
+            err,
+            CatalogError::InvalidField {
+                field: "packageTarget.format",
+                ..
+            }
         ));
     }
 
@@ -451,17 +973,22 @@ patches:
     }
 
     #[test]
-    fn load_from_directory_loads_yaml_files() {
+    fn load_catalog_from_directory_loads_blueprints_and_features() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let file = dir.path().join("sample.yaml");
         fs::write(
-            &file,
+            dir.path().join("bp.yaml"),
+            "kind: blueprint\nid: rust.cli\ndisplayName: Rust CLI\nstack: rust\n",
+        )
+        .expect("write bp");
+        fs::write(
+            dir.path().join("sample.yaml"),
             "id: mod.sample\ndisplayName: Sample\ncategory: modules\nrequires: [auth.jwt]\n",
         )
-        .expect("write");
+        .expect("write feature");
 
-        let registry = CatalogLoader::load_from_directory(dir.path()).expect("load dir");
-        let sample = registry.get("mod.sample").expect("sample");
+        let catalog = CatalogLoader::load_catalog_from_directory(dir.path()).expect("load dir");
+        assert!(catalog.blueprints.get("rust.cli").is_some());
+        let sample = catalog.features.get("mod.sample").expect("sample");
         assert_eq!(sample.requires, vec!["auth.jwt".to_string()]);
     }
 
@@ -473,5 +1000,66 @@ patches:
         ])
         .unwrap_err();
         assert!(matches!(err, CatalogError::DuplicateId(id) if id == "dup"));
+
+        let bp_err = BlueprintRegistry::new([
+            BlueprintDefinition::minimal("dup.bp", "A", "rust"),
+            BlueprintDefinition::minimal("dup.bp", "B", "rust"),
+        ])
+        .unwrap_err();
+        assert!(matches!(bp_err, CatalogError::DuplicateBlueprintId(id) if id == "dup.bp"));
+    }
+
+    #[test]
+    fn load_catalog_ignores_ancestor_blueprints_folder_name() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let catalog_dir = root.path().join("blueprints").join("custom-catalog");
+        fs::create_dir_all(&catalog_dir).expect("mkdir");
+        fs::write(
+            catalog_dir.join("feat.yaml"),
+            "id: mod.inside\ndisplayName: Inside\n",
+        )
+        .expect("write");
+
+        let catalog = CatalogLoader::load_catalog_from_directory(&catalog_dir).expect("load");
+        assert!(catalog.features.get("mod.inside").is_some());
+        assert!(catalog.blueprints.is_empty());
+    }
+
+    #[test]
+    fn parse_blueprint_rejects_duplicate_options_and_invalid_default() {
+        let dup_yaml = r"
+kind: blueprint
+id: test.dup
+displayName: Dup
+stack: rust
+options:
+  - name: port
+  - name: port
+";
+        assert!(matches!(
+            CatalogLoader::parse_blueprint_yaml(dup_yaml, "<test>"),
+            Err(CatalogError::InvalidField {
+                field: "options.name",
+                ..
+            })
+        ));
+
+        let bad_default_yaml = r"
+kind: blueprint
+id: test.baddef
+displayName: Bad Default
+stack: dotnet
+options:
+  - name: tfm
+    default: net9.0
+    choices: [net10.0, net8.0]
+";
+        assert!(matches!(
+            CatalogLoader::parse_blueprint_yaml(bad_default_yaml, "<test>"),
+            Err(CatalogError::InvalidField {
+                field: "options.default",
+                ..
+            })
+        ));
     }
 }

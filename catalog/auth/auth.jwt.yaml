@@ -1,8 +1,11 @@
+kind: feature
 id: auth.jwt
 category: auth
 displayName: JWT Bearer
 tier: core
-lastReviewed: "2026-12-19"
+lastReviewed: "2026-12-26"
+blueprints:
+  - dotnet.webapi
 summary:
   tr: "Durumsuz (stateless) token tabanlı kimlik doğrulama."
 whenToUse:
@@ -25,7 +28,7 @@ alternatives:
   - auth.cookie
 packages:
   - id: Microsoft.AspNetCore.Authentication.JwtBearer
-    versionsByTfm:
+    versionsByTarget:
       net8.0: "8.0.11"
       net10.0: "10.0.0"
 files:

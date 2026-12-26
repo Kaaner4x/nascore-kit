@@ -1,0 +1,32 @@
+kind: blueprint
+id: dotnet.webapi
+displayName: ASP.NET Core Web API
+stack: dotnet
+category: backend
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Deterministik, modüler ASP.NET Core Minimal Web API başlangıç iskeleti."
+  en: "Deterministic, modular ASP.NET Core Minimal Web API starter blueprint."
+options:
+  - name: tfm
+    label: Target framework
+    default: net10.0
+    choices:
+      - net10.0
+      - net8.0
+    required: true
+packageTarget:
+  file: "{{ project_name }}.csproj"
+  format: csproj
+  versionOption: tfm
+requiredTools:
+  - dotnet
+defaultFeatures: []
+files:
+  - template: blueprints/dotnet.webapi/Project.csproj.sbn
+    target: "{{ project_name }}.csproj"
+  - template: blueprints/dotnet.webapi/Program.cs.sbn
+    target: Program.cs
+  - template: blueprints/dotnet.webapi/appsettings.json.sbn
+    target: appsettings.json

@@ -1,8 +1,8 @@
 # Nascore
 
-Composable, deterministic project scaffolding CLI written in **Rust**.
+Technology-agnostic, composable, deterministic project scaffolding CLI written in **Rust**.
 
-> Durum: Aşama 0 (Rust çekirdek ve temel CLI hazır). Önceki C#/.NET 10 prototipi `legacy-dotnet` dalında arşivlenmiştir.
+> Durum: Teknoloji-bağımsız **Blueprint Mimarisi** hazır (`dotnet.webapi`, `node.api` ve evrensel özellikler). Önceki C#/.NET 10 prototipi `legacy-dotnet` dalında arşivlenmiştir.
 
 ## Dokümanlar
 - [Proje dokümanı](docs/nascore_proje_dok_man.md)
@@ -13,21 +13,25 @@ Composable, deterministic project scaffolding CLI written in **Rust**.
 ## Yapı
 ```
 crates/
-  nascore-catalog/    YAML özellik manifest yükleyici ve kayıt defteri
-  nascore-engine/     Bağımlılık ve çakışma çözümleyici (feature graph)
-  nascore-generator/  MiniJinja şablon, işaretçi yama ve JSON merge motoru
+  nascore-catalog/    Blueprint ve özellik YAML manifest yükleyici ve kayıt defteri
+  nascore-engine/     Blueprint seçenek doğrulama, uyumluluk ve bağımlılık/çakışma çözümleyici
+  nascore-generator/  MiniJinja şablon, işaretçi yama, JSON merge ve çoklu ekosistem paket enjektörü
   nascore-cli/        Etkileşimli ve bayrak tabanlı İngilizce CLI (`nascore`)
-catalog/              Özellik manifestleri (YAML)
-templates/            Gömülü şablon dosyaları
+catalog/              Blueprint (`blueprints/`) ve özellik manifestleri (YAML)
+templates/            Gömülü blueprint (`blueprints/`) ve özellik (`features/`) şablonları
 docs/                 Dokümantasyon ve ADR'ler
 ```
 
 ## Hızlı Kullanım
 ```bash
-# Özellik kataloğunu listele
+# Blueprint ve özellik kataloğunu listele
 cargo run -p nascore-cli -- list
 
-# Bir özelliği açıkla
+# Sadece belirli bir blueprint ile uyumlu özellikleri listele
+cargo run -p nascore-cli -- list --blueprint dotnet.webapi
+
+# Bir blueprint veya özelliği açıkla
+cargo run -p nascore-cli -- explain dotnet.webapi
 cargo run -p nascore-cli -- explain auth.jwt
 
 # Ortam kontrolleri
@@ -36,15 +40,18 @@ cargo run -p nascore-cli -- doctor
 # Yeni proje oluştur (etkileşimli)
 cargo run -p nascore-cli -- new
 
-# Yeni proje oluştur (etkileşimsiz + önizleme)
-cargo run -p nascore-cli -- new Shop --tfm net10.0 --features auth.jwt,mod.healthchecks --dry-run --yes
+# .NET Web API oluştur (etkileşimsiz + önizleme)
+cargo run -p nascore-cli -- new Shop --blueprint dotnet.webapi --opt tfm=net10.0 --features auth.jwt,mod.healthchecks,mod.docker --dry-run --yes
+
+# Node.js API oluştur (etkileşimsiz + önizleme)
+cargo run -p nascore-cli -- new Billing --blueprint node.api --opt port=4000 --features mod.docker --dry-run --yes
 ```
 
 ## Geliştirme
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo test --workspace --locked
 ```
 
 Lisans: MIT

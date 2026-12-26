@@ -1,0 +1,35 @@
+kind: blueprint
+id: node.api
+displayName: Node.js HTTP API
+stack: node
+category: backend
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Hafif, sıfır dış bağımlılıklı veya genişletilebilir Node.js ESM HTTP API başlangıç iskeleti."
+  en: "Lightweight, extensible Node.js ESM HTTP API starter blueprint."
+options:
+  - name: node_version
+    label: Node.js version
+    default: "22"
+    choices:
+      - "22"
+      - "20"
+    required: true
+  - name: port
+    label: HTTP port
+    default: "3000"
+    required: true
+packageTarget:
+  file: package.json
+  format: package-json
+requiredTools:
+  - node
+defaultFeatures: []
+files:
+  - template: blueprints/node.api/package.json.sbn
+    target: package.json
+  - template: blueprints/node.api/src/index.mjs.sbn
+    target: src/index.mjs
+  - template: blueprints/node.api/.env.example.sbn
+    target: .env.example

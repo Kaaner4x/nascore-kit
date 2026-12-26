@@ -1,8 +1,11 @@
+kind: feature
 id: auth.cookie
 category: auth
 displayName: Cookie Authentication
 tier: core
-lastReviewed: "2026-12-19"
+lastReviewed: "2026-12-26"
+blueprints:
+  - dotnet.webapi
 summary:
   tr: "Tarayıcı oturumu için şifreli çerez tabanlı kimlik doğrulama."
 whenToUse:

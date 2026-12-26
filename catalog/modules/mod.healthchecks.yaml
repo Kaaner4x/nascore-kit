@@ -1,8 +1,11 @@
+kind: feature
 id: mod.healthchecks
 category: modules
 displayName: Health Checks
 tier: core
-lastReviewed: "2026-12-19"
+lastReviewed: "2026-12-26"
+blueprints:
+  - dotnet.webapi
 summary:
   tr: "Uygulama ve bağımlılıkların sağlık durumunu /health ucunda sunar."
 whenToUse:
