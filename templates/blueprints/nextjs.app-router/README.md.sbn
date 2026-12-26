@@ -1,0 +1,13 @@
+# {{ project_name }}
+
+Next.js App Router (TypeScript) application generated with **NascoreKit** (`nextjs.app-router`).
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:{{ port }}](http://localhost:{{ port }}).
+Health check endpoint: `GET /api/health`.

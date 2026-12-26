@@ -1,0 +1,34 @@
+use std::net::{AddrParseError, SocketAddr};
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub host: String,
+    pub port: u16,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            host: "0.0.0.0".to_string(),
+            port: {{ port }},
+        }
+    }
+}
+
+impl AppConfig {
+    #[must_use]
+    pub fn from_env() -> Self {
+        let defaults = Self::default();
+        let host = std::env::var("APP_HOST").unwrap_or(defaults.host);
+        let port = std::env::var("APP_PORT")
+            .ok()
+            .and_then(|value| value.parse::<u16>().ok())
+            .unwrap_or(defaults.port);
+
+        Self { host, port }
+    }
+
+    pub fn socket_addr(&self) -> Result<SocketAddr, AddrParseError> {
+        format!("{}:{}", self.host, self.port).parse()
+    }
+}

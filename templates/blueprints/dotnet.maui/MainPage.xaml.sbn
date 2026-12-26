@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:{{ project_pascal }}.ViewModels"
+             x:Class="{{ project_pascal }}.MainPage"
+             x:DataType="vm:MainViewModel"
+             Title="{{ project_name }}">
+  <ScrollView>
+    <VerticalStackLayout Padding="24" Spacing="16" VerticalOptions="Center">
+      <Label Text="{Binding Title}"
+             FontSize="28"
+             FontAttributes="Bold"
+             HorizontalTextAlignment="Center" />
+      <Label Text="{Binding CounterLabel}"
+             FontSize="16"
+             HorizontalTextAlignment="Center" />
+      <Button Text="Tap Me"
+              Command="{Binding IncrementCommand}"
+              HorizontalOptions="Center" />
+    </VerticalStackLayout>
+  </ScrollView>
+</ContentPage>

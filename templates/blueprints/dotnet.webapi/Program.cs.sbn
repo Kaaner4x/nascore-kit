@@ -1,12 +1,30 @@
+using {{ project_pascal }}.Api.Endpoints;
 // <nascore:usings>
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails();
 // <nascore:services>
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
 // <nascore:middleware>
 
-app.MapGet("/", () => "{{ project_name }} çalışıyor");
+app.MapGet("/", () => Results.Ok(new
+{
+    service = "{{ project_name }}",
+    status = "running",
+    framework = "{{ tfm }}"
+}));
+
+app.MapWeatherEndpoints();
 // <nascore:endpoints>
 
 app.Run();
+
+public partial class Program;

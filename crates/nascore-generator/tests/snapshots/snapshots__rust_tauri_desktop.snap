@@ -1,0 +1,314 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .gitignore ===
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.env
+.env.local
+
+=== FILE: README.md ===
+# Desk Notes
+
+Cross-platform desktop application built with Tauri v2, Rust (edition 2024), and Vite + TypeScript.
+
+## Development
+
+```bash
+npm install
+npm run tauri dev
+```
+
+## Testing Rust Backend
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+## Production Build
+
+```bash
+npm run tauri build
+```
+
+=== FILE: index.html ===
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Desk Notes</title>
+  </head>
+  <body>
+    <main id="app" class="container">
+      <h1>Desk Notes</h1>
+      <p class="subtitle">Cross-platform desktop application powered by Tauri and Rust.</p>
+      <form id="greet-form" class="row">
+        <input id="greet-input" type="text" placeholder="Enter your name..." autocomplete="off" />
+        <button type="submit">Greet</button>
+      </form>
+      <p id="greet-msg" class="message" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "rust.tauri-desktop",
+  "projectName": "Desk Notes",
+  "options": {
+    "port": "1420",
+    "rust_edition": "2024"
+  },
+  "features": []
+}
+
+=== FILE: package.json ===
+{
+  "name": "desk-notes",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.2.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}
+
+=== FILE: src-tauri/Cargo.toml ===
+[package]
+name = "desk-notes"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "desk_notes_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2", features = [] }
+
+=== FILE: src-tauri/build.rs ===
+fn main() {
+    tauri_build::build();
+}
+
+=== FILE: src-tauri/capabilities/default.json ===
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Desk Notes main window",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
+
+=== FILE: src-tauri/src/lib.rs ===
+const APP_NAME: &str = "Desk Notes";
+
+#[must_use]
+pub fn format_greeting(name: &str) -> String {
+    let trimmed = name.trim();
+    let target = if trimmed.is_empty() { "World" } else { trimmed };
+    format!("Hello, {target} from {APP_NAME}!")
+}
+
+#[tauri::command]
+fn greet(name: &str) -> String {
+    format_greeting(name)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![greet])
+        .run(tauri::generate_context!())
+        .unwrap_or_else(|err| panic!("error while running {APP_NAME}: {err}"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_NAME, format_greeting};
+
+    #[test]
+    fn formats_greeting_with_name() {
+        assert_eq!(
+            format_greeting("Tauri"),
+            format!("Hello, Tauri from {APP_NAME}!")
+        );
+    }
+
+    #[test]
+    fn falls_back_to_world_for_empty_name() {
+        assert_eq!(
+            format_greeting("   "),
+            format!("Hello, World from {APP_NAME}!")
+        );
+    }
+}
+
+=== FILE: src-tauri/src/main.rs ===
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    desk_notes_lib::run();
+}
+
+=== FILE: src-tauri/tauri.conf.json ===
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Desk Notes",
+  "version": "0.1.0",
+  "identifier": "com.desknotes.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Desk Notes",
+        "width": 960,
+        "height": 640
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  }
+}
+
+=== FILE: src/main.ts ===
+import { invoke } from "@tauri-apps/api/core";
+import "./styles.css";
+
+const APP_NAME = "Desk Notes";
+const form = document.querySelector<HTMLFormElement>("#greet-form");
+const input = document.querySelector<HTMLInputElement>("#greet-input");
+const message = document.querySelector<HTMLParagraphElement>("#greet-msg");
+
+async function greet(name: string): Promise<string> {
+  try {
+    return await invoke<string>("greet", { name });
+  } catch {
+    return `Hello, ${name || "World"} from ${APP_NAME} (browser preview)!`;
+  }
+}
+
+form?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!message) return;
+  const name = input?.value.trim() ?? "";
+  message.textContent = await greet(name);
+});
+
+=== FILE: src/styles.css ===
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.container {
+  width: min(92vw, 520px);
+  padding: 2rem;
+  border-radius: 12px;
+  background: #1e293b;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.subtitle {
+  color: #cbd5e1;
+  margin-bottom: 1.5rem;
+}
+
+.row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+input {
+  flex: 1;
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+button {
+  padding: 0.625rem 1rem;
+  border-radius: 8px;
+  border: none;
+  background: #38bdf8;
+  color: #0f172a;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.message {
+  min-height: 1.5rem;
+  margin-top: 1rem;
+  color: #7dd3fc;
+}
+
+=== FILE: tsconfig.json ===
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true
+  },
+  "include": ["src"]
+}
+
+=== FILE: vite.config.ts ===
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: {
+      ignored: ["**/src-tauri/**"],
+    },
+  },
+});

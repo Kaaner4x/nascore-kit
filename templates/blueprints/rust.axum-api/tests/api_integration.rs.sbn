@@ -1,0 +1,75 @@
+use axum::{
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use {{ project_snake }}::{build_router, state::AppState};
+
+#[tokio::test]
+async fn health_endpoint_returns_ok() {
+    let app = build_router(AppState::new());
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/health")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let json_body: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(json_body["status"], "ok");
+    assert_eq!(json_body["service"], "{{ project_slug }}");
+}
+
+#[tokio::test]
+async fn items_endpoint_creates_and_lists_items() {
+    let state = AppState::new();
+    let app = build_router(state.clone());
+
+    let create_response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/items")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "name": "Starter Item" }).to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(create_response.status(), StatusCode::CREATED);
+
+    let list_response = build_router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/items")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(list_response.status(), StatusCode::OK);
+    let body = list_response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let items: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(items.as_array().expect("array").len(), 1);
+    assert_eq!(items[0]["name"], "Starter Item");
+}

@@ -1,0 +1,15 @@
+pub const SYSCLK_HZ: u32 = 48_000_000;
+pub const STATUS_LED_BLINK_MS: u32 = 500;
+
+/// Hardware-independent digital output pin abstraction.
+pub trait OutputPin {
+    type Error;
+
+    fn set_high(&mut self) -> Result<(), Self::Error>;
+    fn set_low(&mut self) -> Result<(), Self::Error>;
+}
+
+/// Hardware-independent millisecond delay abstraction.
+pub trait DelayMs {
+    fn delay_ms(&mut self, ms: u32);
+}

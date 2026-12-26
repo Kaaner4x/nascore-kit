@@ -1,0 +1,56 @@
+#include "{{ project_snake }}/controller.h"
+
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t last_pin;
+    hal_pin_state_t last_state;
+    uint32_t write_calls;
+    uint32_t total_delay_ms;
+} mock_hal_state_t;
+
+static void mock_write_pin(void *ctx, uint32_t pin, hal_pin_state_t state) {
+    mock_hal_state_t *mock = (mock_hal_state_t *)ctx;
+    mock->last_pin = pin;
+    mock->last_state = state;
+    mock->write_calls += 1U;
+}
+
+static void mock_delay_ms(void *ctx, uint32_t ms) {
+    mock_hal_state_t *mock = (mock_hal_state_t *)ctx;
+    mock->total_delay_ms += ms;
+}
+
+int main(void) {
+    mock_hal_state_t mock = {0};
+    hal_gpio_ops_t ops = {
+        .ctx = &mock,
+        .write_pin = mock_write_pin,
+        .delay_ms = mock_delay_ms,
+    };
+
+    app_controller_t ctrl;
+    assert(!app_controller_init(NULL, &ops, 13U, 250U));
+    assert(!app_controller_init(&ctrl, NULL, 13U, 250U));
+
+    assert(app_controller_init(&ctrl, &ops, 13U, 250U));
+    assert(mock.last_pin == 13U);
+    assert(mock.last_state == HAL_PIN_LOW);
+    assert(mock.write_calls == 1U);
+
+    assert(app_controller_tick(&ctrl));
+    assert(ctrl.led_on);
+    assert(ctrl.ticks == 1U);
+    assert(mock.last_state == HAL_PIN_HIGH);
+    assert(mock.total_delay_ms == 250U);
+
+    assert(app_controller_tick(&ctrl));
+    assert(!ctrl.led_on);
+    assert(ctrl.ticks == 2U);
+    assert(mock.last_state == HAL_PIN_LOW);
+    assert(mock.total_delay_ms == 500U);
+
+    return 0;
+}

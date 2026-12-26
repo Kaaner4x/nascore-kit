@@ -1,0 +1,23 @@
+import pytest
+
+from {{ project_snake }}.cli import main
+from {{ project_snake }}.commands import APP_NAME, format_greeting
+
+
+def test_format_greeting_default_and_blank() -> None:
+    assert format_greeting("Python") == f"Hello, Python from {APP_NAME}!"
+    assert format_greeting("   ") == f"Hello, World from {APP_NAME}!"
+
+
+def test_cli_greet_uppercase(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = main(["greet", "--name", "Ada", "--uppercase"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out.strip() == f"Hello, Ada from {APP_NAME}!".upper()
+
+
+def test_cli_version(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = main(["version"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out.strip() == "{{ project_slug }} v0.1.0"

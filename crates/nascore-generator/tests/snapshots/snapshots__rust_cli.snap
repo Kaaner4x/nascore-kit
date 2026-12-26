@@ -1,0 +1,221 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .gitignore ===
+/target/
+**/*.rs.bk
+.env
+.env.local
+
+=== FILE: Cargo.toml ===
+[package]
+name = "example-cli"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "example_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "example-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+
+[dev-dependencies]
+assert_cmd = "2.0"
+predicates = "3.1"
+
+=== FILE: README.md ===
+# example-cli
+
+Command-line application written in Rust (edition 2024) using `clap`.
+
+## Usage
+
+```bash
+cargo run -- greet --name World
+cargo run -- greet --name World --uppercase
+cargo run -- info
+```
+
+## Testing
+
+```bash
+cargo test
+```
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "rust.cli",
+  "projectName": "example-cli",
+  "options": {
+    "rust_edition": "2024"
+  },
+  "features": []
+}
+
+=== FILE: src/cli.rs ===
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "example-cli",
+    version,
+    about = "example-cli CLI"
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Print a greeting message
+    Greet {
+        /// Name of the person or target to greet
+        #[arg(short, long, default_value = "World")]
+        name: String,
+
+        /// Print the greeting in uppercase
+        #[arg(short, long)]
+        uppercase: bool,
+    },
+    /// Show application version and metadata
+    Info,
+}
+
+=== FILE: src/commands/greet.rs ===
+const APP_NAME: &str = "example-cli";
+
+#[must_use]
+pub fn format_greeting(name: &str, uppercase: bool) -> String {
+    let trimmed = name.trim();
+    let target = if trimmed.is_empty() { "World" } else { trimmed };
+    let message = format!("Hello, {target} from {APP_NAME}!");
+    if uppercase {
+        message.to_uppercase()
+    } else {
+        message
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_NAME, format_greeting};
+
+    #[test]
+    fn formats_default_greeting() {
+        assert_eq!(
+            format_greeting("Ada", false),
+            format!("Hello, Ada from {APP_NAME}!")
+        );
+    }
+
+    #[test]
+    fn formats_uppercase_greeting() {
+        assert_eq!(
+            format_greeting("Ada", true),
+            format!("Hello, Ada from {APP_NAME}!").to_uppercase()
+        );
+    }
+
+    #[test]
+    fn falls_back_to_world_when_blank() {
+        assert_eq!(
+            format_greeting("   ", false),
+            format!("Hello, World from {APP_NAME}!")
+        );
+    }
+}
+
+=== FILE: src/commands/mod.rs ===
+pub mod greet;
+
+=== FILE: src/lib.rs ===
+pub mod cli;
+pub mod commands;
+
+use anyhow::Result;
+use cli::{Cli, Commands};
+
+pub fn run(cli: Cli) -> Result<String> {
+    match cli.command {
+        Commands::Greet { name, uppercase } => {
+            Ok(commands::greet::format_greeting(&name, uppercase))
+        }
+        Commands::Info => Ok(format!(
+            "{} v{}",
+            env!("CARGO_PKG_NAME"),
+            env!("CARGO_PKG_VERSION")
+        )),
+    }
+}
+
+=== FILE: src/main.rs ===
+use std::process::ExitCode;
+
+use clap::Parser;
+use example_cli::cli::Cli;
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match example_cli::run(cli) {
+        Ok(output) => {
+            if !output.is_empty() {
+                println!("{output}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("error: {err:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+=== FILE: tests/cli_integration.rs ===
+use assert_cmd::Command;
+use clap::Parser;
+use predicates::prelude::*;
+use example_cli::cli::Cli;
+
+const APP_NAME: &str = "example-cli";
+const BIN_NAME: &str = "example-cli";
+
+#[test]
+fn greet_command_runs_via_library_entrypoint() {
+    let cli = Cli::try_parse_from([BIN_NAME, "greet", "--name", "Rust"])
+        .expect("parse greet args");
+    let output = example_cli::run(cli).expect("run greet");
+    assert_eq!(output, format!("Hello, Rust from {APP_NAME}!"));
+}
+
+#[test]
+fn info_command_prints_package_metadata() {
+    let cli = Cli::try_parse_from([BIN_NAME, "info"]).expect("parse info args");
+    let output = example_cli::run(cli).expect("run info");
+    assert!(output.contains(BIN_NAME));
+}
+
+#[test]
+fn binary_greet_and_info_succeed() {
+    Command::cargo_bin(BIN_NAME)
+        .expect("binary")
+        .args(["greet", "--name", "Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(format!("Hello, Rust from {APP_NAME}!")));
+
+    Command::cargo_bin(BIN_NAME)
+        .expect("binary")
+        .arg("info")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(BIN_NAME));
+}

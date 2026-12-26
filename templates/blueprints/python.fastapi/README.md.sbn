@@ -1,0 +1,28 @@
+# {{ project_name }}
+
+FastAPI service targeting Python {{ python_version }} with `pyproject.toml`, Pydantic v2 schemas, and `pytest`.
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
+## Running
+
+```bash
+uvicorn {{ project_snake }}.main:app --reload --port {{ port }}
+```
+
+## Endpoints
+
+- `GET /health` — Service health probe
+- `GET /api/v1/items` — List items
+- `POST /api/v1/items` — Create an item (`{"name": "example"}`)
+
+## Testing
+
+```bash
+pytest
+```

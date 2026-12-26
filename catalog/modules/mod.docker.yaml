@@ -6,6 +6,8 @@ tier: core
 lastReviewed: "2026-12-26"
 blueprints: []
 stacks: []
+excludeBlueprints:
+  - microservices.compose
 summary:
   tr: "Herhangi bir blueprint için temel docker-compose.yml servis orkestrasyon dosyası ekler."
   en: "Adds a starter docker-compose.yml service orchestration file for any blueprint."

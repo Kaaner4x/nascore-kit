@@ -6,8 +6,8 @@ use clap::{Parser, Subcommand};
 use inquire::{Confirm, MultiSelect, Select, Text};
 use nascore_catalog::{BlueprintDefinition, Catalog, CatalogLoader, FeatureDefinition};
 use nascore_generator::{
-    CatalogValidator, GenerationRequest, ProjectGenerator, TemplateSource, ValidationReport,
-    ValidationSeverity,
+    AddFeaturesRequest, CatalogValidator, FileChangeKind, GenerationRequest, ProjectGenerator,
+    TemplateSource, ValidationReport, ValidationSeverity,
 };
 
 #[derive(Debug, Parser)]
@@ -28,9 +28,23 @@ enum Commands {
         /// Project name (prompted interactively if omitted)
         name: Option<String>,
 
-        /// Blueprint ID (e.g. dotnet.webapi, node.api)
-        #[arg(short, long)]
+        /// Blueprint ID (e.g. dotnet.webapi, nextjs.app-router, node.api)
+        #[arg(short, long, conflicts_with_all = ["stack", "project_type"])]
         blueprint: Option<String>,
+
+        /// Technology stack ID (e.g. dotnet, nextjs, node)
+        #[arg(short, long, conflicts_with = "blueprint")]
+        stack: Option<String>,
+
+        /// Project type within the selected stack (e.g. webapi, console, app-router)
+        #[arg(
+            short = 't',
+            long = "type",
+            value_name = "TYPE",
+            conflicts_with = "blueprint",
+            requires = "stack"
+        )]
+        project_type: Option<String>,
 
         /// Output directory (defaults to ./<name>)
         #[arg(short, long)]
@@ -57,7 +71,30 @@ enum Commands {
         yes: bool,
     },
 
-    /// List available blueprints and features in the catalog
+    /// Add one or more features to an existing Nascore-generated project
+    Add {
+        /// Feature ID(s) to add (e.g. mod.docker, sec.codeql, auth.jwt)
+        #[arg(required = true, value_delimiter = ',')]
+        features: Vec<String>,
+
+        /// Path to the existing project directory (defaults to current directory)
+        #[arg(short, long, default_value = ".")]
+        dir: PathBuf,
+
+        /// Preview planned file changes without writing to disk
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Remove <nascore:...> marker comments from newly created or modified files
+        #[arg(long)]
+        clean_markers: bool,
+
+        /// Overwrite existing files on disk if a feature creates a file that already exists
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// List available stacks, blueprints, and features in the catalog
     List {
         /// Show only blueprints
         #[arg(long, conflicts_with = "features")]
@@ -67,8 +104,12 @@ enum Commands {
         #[arg(long, conflicts_with = "blueprints")]
         features: bool,
 
+        /// Filter blueprints by stack ID (e.g. dotnet, nextjs, node)
+        #[arg(short, long, conflicts_with = "blueprint")]
+        stack: Option<String>,
+
         /// Filter features compatible with the given blueprint ID
-        #[arg(short, long)]
+        #[arg(short, long, conflicts_with = "stack")]
         blueprint: Option<String>,
     },
 
@@ -125,6 +166,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::New {
             name,
             blueprint,
+            stack,
+            project_type,
             output,
             options,
             features,
@@ -136,6 +179,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 &catalog,
                 name,
                 blueprint,
+                stack,
+                project_type,
                 output,
                 &options,
                 features,
@@ -145,12 +190,29 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             )?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Add {
+            features,
+            dir,
+            dry_run,
+            clean_markers,
+            force,
+        } => {
+            handle_add(&catalog, features, &dir, dry_run, clean_markers, force)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::List {
             blueprints,
             features,
+            stack,
             blueprint,
         } => {
-            handle_list(&catalog, blueprints, features, blueprint.as_deref())?;
+            handle_list(
+                &catalog,
+                blueprints,
+                features,
+                stack.as_deref(),
+                blueprint.as_deref(),
+            )?;
             Ok(ExitCode::SUCCESS)
         }
         Commands::Explain { id } => {
@@ -170,6 +232,8 @@ fn handle_new(
     catalog: &Catalog,
     name: Option<String>,
     blueprint: Option<String>,
+    stack: Option<String>,
+    project_type: Option<String>,
     output: Option<PathBuf>,
     raw_options: &[String],
     features: Option<Vec<String>>,
@@ -177,7 +241,8 @@ fn handle_new(
     clean_markers: bool,
     yes: bool,
 ) -> Result<(), String> {
-    let selected_blueprint = resolve_blueprint_choice(catalog, blueprint, yes)?;
+    let selected_blueprint =
+        resolve_blueprint_choice(catalog, blueprint, stack, project_type, yes)?;
 
     let project_name = match name {
         Some(n) if !n.trim().is_empty() => n,
@@ -285,9 +350,64 @@ fn handle_new(
     Ok(())
 }
 
+fn handle_add(
+    catalog: &Catalog,
+    features: Vec<String>,
+    project_dir: &std::path::Path,
+    dry_run: bool,
+    clean_markers: bool,
+    force: bool,
+) -> Result<(), String> {
+    let request = AddFeaturesRequest {
+        project_dir: project_dir.to_path_buf(),
+        features,
+        clean_markers,
+        force,
+    };
+
+    let generator = ProjectGenerator::new(catalog);
+    let plan = generator.plan_add(&request).map_err(|e| e.to_string())?;
+
+    println!("Blueprint: {} ({})", plan.blueprint_id, plan.stack);
+    println!("Project:   {}", plan.project_name);
+    println!("Directory: {}", project_dir.display());
+
+    if !plan.already_installed.is_empty() {
+        println!("Already installed: {}", plan.already_installed.join(", "));
+    }
+
+    if plan.is_noop() {
+        println!("\nNothing to add. All requested features are already installed.");
+        return Ok(());
+    }
+
+    println!("Adding:    {}", plan.added_features.join(", "));
+    println!("Changes ({}):", plan.file_changes.len());
+    for (path, (kind, _)) in &plan.file_changes {
+        let symbol = match kind {
+            FileChangeKind::Created => "+",
+            FileChangeKind::Modified => "~",
+        };
+        println!("  {symbol} {path}");
+    }
+
+    if dry_run {
+        println!("\nDry run complete. No files were written.");
+        return Ok(());
+    }
+
+    generator
+        .apply_add_plan(project_dir, &plan)
+        .map_err(|e| e.to_string())?;
+    println!("\nDone! Updated project at {}", project_dir.display());
+    Ok(())
+}
+
 fn resolve_blueprint_choice(
     catalog: &Catalog,
     blueprint: Option<String>,
+    stack: Option<String>,
+    project_type: Option<String>,
     yes: bool,
 ) -> Result<&BlueprintDefinition, String> {
     if let Some(id) = blueprint {
@@ -297,29 +417,79 @@ fn resolve_blueprint_choice(
             .ok_or_else(|| format!("unknown blueprint: {id}"));
     }
 
-    let all = catalog.blueprints.all();
-    if all.is_empty() {
+    if let Some(stack_id) = stack {
+        let stack_bps = catalog.blueprints_for_stack(&stack_id);
+        if stack_bps.is_empty() {
+            return Err(format!("unknown stack: {stack_id}"));
+        }
+
+        if let Some(type_id) = project_type {
+            return catalog
+                .find_blueprint_by_stack_and_type(&stack_id, &type_id)
+                .ok_or_else(|| {
+                    let available: Vec<&str> = stack_bps.iter().map(|b| b.id.as_str()).collect();
+                    format!(
+                        "unknown project type '{type_id}' for stack '{stack_id}' (available: {})",
+                        available.join(", ")
+                    )
+                });
+        }
+
+        if yes {
+            return Ok(stack_bps[0]);
+        }
+
+        return prompt_project_type_for_stack(&stack_bps);
+    }
+
+    let groups = catalog.stack_groups();
+    if groups.is_empty() {
         return Err("no blueprints available in catalog".to_string());
     }
 
     if yes {
-        return Ok(all[0]);
+        return Ok(groups[0].blueprints[0]);
     }
 
-    let labels: Vec<String> = all
+    let stack_labels: Vec<String> = groups
         .iter()
-        .map(|bp| format!("{} — {} [{}]", bp.id, bp.display_name, bp.stack))
+        .map(|g| {
+            let count = g.blueprints.len();
+            let noun = if count == 1 { "type" } else { "types" };
+            format!("{} ({}) — {} project {}", g.display_name, g.id, count, noun)
+        })
         .collect();
 
-    let picked = Select::new("Blueprint:", labels)
+    let picked_stack = Select::new("Select stack:", stack_labels.clone())
+        .prompt()
+        .map_err(|e| e.to_string())?;
+
+    let selected_idx = stack_labels
+        .iter()
+        .position(|label| label == &picked_stack)
+        .ok_or_else(|| format!("unknown stack selection: {picked_stack}"))?;
+
+    prompt_project_type_for_stack(&groups[selected_idx].blueprints)
+}
+
+fn prompt_project_type_for_stack<'a>(
+    blueprints: &[&'a BlueprintDefinition],
+) -> Result<&'a BlueprintDefinition, String> {
+    let labels: Vec<String> = blueprints
+        .iter()
+        .map(|bp| format!("{} — {}", bp.id, bp.display_name))
+        .collect();
+
+    let picked = Select::new("Select project type:", labels)
         .prompt()
         .map_err(|e| e.to_string())?;
 
     let picked_id = picked.split(" — ").next().unwrap_or("");
-    catalog
-        .blueprints
-        .get(picked_id)
-        .ok_or_else(|| format!("unknown blueprint: {picked_id}"))
+    blueprints
+        .iter()
+        .copied()
+        .find(|bp| bp.id == picked_id)
+        .ok_or_else(|| format!("unknown project type: {picked_id}"))
 }
 
 fn prompt_missing_options(
@@ -370,20 +540,33 @@ fn handle_list(
     catalog: &Catalog,
     only_blueprints: bool,
     only_features: bool,
+    filter_stack: Option<&str>,
     filter_blueprint: Option<&str>,
 ) -> Result<(), String> {
     let show_blueprints = !only_features && filter_blueprint.is_none();
     let show_features = !only_blueprints;
 
     if show_blueprints {
+        let groups = catalog.stack_groups();
+        let filtered: Vec<_> = match filter_stack {
+            Some(stack_id) => {
+                let matching: Vec<_> = groups.into_iter().filter(|g| g.id == stack_id).collect();
+                if matching.is_empty() {
+                    return Err(format!("unknown stack: {stack_id}"));
+                }
+                matching
+            }
+            None => groups,
+        };
+
         println!("BLUEPRINTS");
-        println!("{:<22} {:<12} {:<12} NAME", "ID", "STACK", "CATEGORY");
-        println!("{}", "-".repeat(70));
-        for bp in catalog.blueprints.all() {
-            println!(
-                "{:<22} {:<12} {:<12} {}",
-                bp.id, bp.stack, bp.category, bp.display_name
-            );
+        for group in &filtered {
+            println!("\n{} ({})", group.display_name, group.id);
+            println!("  {:<22} {:<12} NAME", "ID", "CATEGORY");
+            println!("  {}", "-".repeat(62));
+            for bp in &group.blueprints {
+                println!("  {:<22} {:<12} {}", bp.id, bp.category, bp.display_name);
+            }
         }
     }
 
@@ -398,6 +581,18 @@ fn handle_list(
                 .ok_or_else(|| format!("unknown blueprint: {bp_id}"))?;
             println!("FEATURES (compatible with {bp_id})");
             catalog.features_for_blueprint(bp)
+        } else if let Some(stack_id) = filter_stack {
+            let bps = catalog.blueprints_for_stack(stack_id);
+            if bps.is_empty() {
+                return Err(format!("unknown stack: {stack_id}"));
+            }
+            println!("FEATURES (compatible with stack {stack_id})");
+            catalog
+                .features
+                .all()
+                .into_iter()
+                .filter(|f| bps.iter().any(|bp| f.supports_blueprint(bp)))
+                .collect()
         } else {
             println!("FEATURES");
             catalog.features.all()
@@ -503,7 +698,22 @@ fn handle_explain(catalog: &Catalog, id: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    Err(format!("unknown blueprint or feature: {id}"))
+    if let Some(stack) = catalog.stacks.get(id) {
+        println!("{} ({}) [stack]", stack.display_name, stack.id);
+        if let Some(summary) = stack.summary.get("en").or_else(|| stack.summary.get("tr")) {
+            println!("\nSummary:\n  {summary}");
+        }
+        let bps = catalog.blueprints_for_stack(&stack.id);
+        if !bps.is_empty() {
+            println!("\nProject types:");
+            for bp in bps {
+                println!("  - {}: {}", bp.id, bp.display_name);
+            }
+        }
+        return Ok(());
+    }
+
+    Err(format!("unknown stack, blueprint, or feature: {id}"))
 }
 
 fn handle_doctor(catalog: &Catalog) {
@@ -518,14 +728,20 @@ fn handle_doctor(catalog: &Catalog) {
     }
 
     for name in tool_names {
-        match Command::new(&name).arg("--version").output() {
+        let version_args: &[&str] = match name.as_str() {
+            "go" => &["version"],
+            "helm" => &["version", "--short"],
+            "kubectl" => &["version", "--client"],
+            _ => &["--version"],
+        };
+        match Command::new(&name).args(version_args).output() {
             Ok(out) if out.status.success() => {
                 let version = String::from_utf8_lossy(&out.stdout);
                 let first_line = version.lines().next().unwrap_or("ok").trim();
-                println!("[OK]   {name:<8} {first_line}");
+                println!("[OK]   {name:<10} {first_line}");
             }
             _ => {
-                println!("[MISS] {name:<8} not found in PATH");
+                println!("[MISS] {name:<10} not found in PATH");
             }
         }
     }
@@ -584,8 +800,8 @@ fn handle_validate(
 
 fn print_validation_report(report: &ValidationReport) {
     println!(
-        "Validating catalog ({} blueprints, {} features)...",
-        report.stats.blueprints, report.stats.features
+        "Validating catalog ({} stacks, {} blueprints, {} features)...",
+        report.stats.stacks, report.stats.blueprints, report.stats.features
     );
 
     let has_load_error = report.issues.iter().any(|i| i.code == "catalog.load");
@@ -600,7 +816,10 @@ fn print_validation_report(report: &ValidationReport) {
             "Feature graph references & cycle checks",
             &["graph.", "scope."],
         ),
-        ("Patch marker slot checks", &["slot."]),
+        (
+            "Patch marker slot & file collision checks",
+            &["slot.", "file."],
+        ),
         ("Package version coverage", &["package."]),
         ("Blueprint + feature dry-run plans", &["dry_run."]),
     ];
@@ -727,12 +946,132 @@ mod tests {
     }
 
     #[test]
-    fn cli_explain_handles_blueprints_and_features() {
+    fn cli_explain_handles_stacks_blueprints_and_features() {
+        let stack_cli = Cli::try_parse_from(["nascore", "explain", "dotnet"]).expect("parse");
+        assert_eq!(run(stack_cli).expect("explain stack"), ExitCode::SUCCESS);
+
         let bp_cli = Cli::try_parse_from(["nascore", "explain", "node.api"]).expect("parse");
         assert_eq!(run(bp_cli).expect("explain blueprint"), ExitCode::SUCCESS);
 
         let feat_cli = Cli::try_parse_from(["nascore", "explain", "auth.jwt"]).expect("parse");
         assert_eq!(run(feat_cli).expect("explain feature"), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn cli_new_supports_stack_and_type_flags_for_all_wave1_blueprints() {
+        for (stack, project_type, name) in [
+            ("dotnet", "webapi", "example-api"),
+            ("dotnet", "console", "My Console"),
+            ("dotnet", "desktop", "My Desktop"),
+            ("dotnet", "maui", "My Mobile"),
+            ("nextjs", "app-router", "My Web App"),
+            ("nextjs", "static-site", "My Docs"),
+            ("node", "api", "Billing"),
+        ] {
+            let cli = Cli::try_parse_from([
+                "nascore",
+                "new",
+                name,
+                "--stack",
+                stack,
+                "--type",
+                project_type,
+                "--dry-run",
+                "--yes",
+            ])
+            .expect("parse stack/type cli");
+            assert_eq!(run(cli).expect("run stack/type dry-run"), ExitCode::SUCCESS);
+        }
+    }
+
+    #[test]
+    fn cli_new_supports_stack_and_type_flags_for_all_wave2_blueprints() {
+        for (stack, project_type, name) in [
+            ("rust", "cli", "example-cli"),
+            ("rust", "axum-api", "Order Service"),
+            ("rust", "tauri-desktop", "Desk Notes"),
+            ("rust", "embedded-no-std", "Sensor Node"),
+            ("go", "api", "Inventory API"),
+            ("go", "cli", "ops-tool"),
+            ("embedded", "c-cmake", "Motor Controller"),
+            ("python", "fastapi", "Analytics API"),
+            ("python", "cli", "data-tool"),
+        ] {
+            let cli = Cli::try_parse_from([
+                "nascore",
+                "new",
+                name,
+                "--stack",
+                stack,
+                "--type",
+                project_type,
+                "--dry-run",
+                "--yes",
+            ])
+            .expect("parse wave2 stack/type cli");
+            assert_eq!(
+                run(cli).expect("run wave2 stack/type dry-run"),
+                ExitCode::SUCCESS
+            );
+        }
+
+        for stack in ["rust", "go", "embedded", "python"] {
+            let list_cli =
+                Cli::try_parse_from(["nascore", "list", "--stack", stack]).expect("parse list");
+            assert_eq!(run(list_cli).expect("list wave2 stack"), ExitCode::SUCCESS);
+
+            let explain_cli =
+                Cli::try_parse_from(["nascore", "explain", stack]).expect("parse explain");
+            assert_eq!(
+                run(explain_cli).expect("explain wave2 stack"),
+                ExitCode::SUCCESS
+            );
+        }
+    }
+
+    #[test]
+    fn cli_new_rejects_unknown_stack_or_type() {
+        let bad_stack = Cli::try_parse_from([
+            "nascore",
+            "new",
+            "App",
+            "--stack",
+            "unknown",
+            "--type",
+            "webapi",
+            "--dry-run",
+            "--yes",
+        ])
+        .expect("parse");
+        assert!(run(bad_stack).unwrap_err().contains("unknown stack"));
+
+        let bad_type = Cli::try_parse_from([
+            "nascore",
+            "new",
+            "App",
+            "--stack",
+            "dotnet",
+            "--type",
+            "nope",
+            "--dry-run",
+            "--yes",
+        ])
+        .expect("parse");
+        assert!(run(bad_type).unwrap_err().contains("unknown project type"));
+    }
+
+    #[test]
+    fn cli_list_supports_stack_grouping_and_filtering() {
+        let list_all = Cli::try_parse_from(["nascore", "list"]).expect("parse");
+        assert_eq!(run(list_all).expect("list all"), ExitCode::SUCCESS);
+
+        let list_dotnet =
+            Cli::try_parse_from(["nascore", "list", "--stack", "dotnet"]).expect("parse");
+        assert_eq!(run(list_dotnet).expect("list dotnet"), ExitCode::SUCCESS);
+
+        let list_bad =
+            Cli::try_parse_from(["nascore", "list", "--stack", "doesnotexist"]).expect("parse");
+        assert!(run(list_bad).unwrap_err().contains("unknown stack"));
     }
 
     #[test]
@@ -832,6 +1171,154 @@ mod tests {
         assert_eq!(
             run(cli_missing_tpl).expect("run validate missing templates"),
             ExitCode::FAILURE
+        );
+    }
+
+    #[test]
+    fn cli_new_supports_stack_and_type_flags_for_all_wave3_blueprints() {
+        let cases = [
+            ("terraform", "aws-module"),
+            ("terraform", "multi-env"),
+            ("k8s", "helm-chart"),
+            ("microservices", "compose"),
+            ("security", "python-scanner"),
+        ];
+
+        for (stack, project_type) in cases {
+            let cli = Cli::try_parse_from([
+                "nascore",
+                "new",
+                "DemoApp",
+                "--stack",
+                stack,
+                "--type",
+                project_type,
+                "--features",
+                "sec.codeql,mod.github-actions,mod.pre-commit",
+                "--dry-run",
+                "--yes",
+            ])
+            .expect("parse wave3 new");
+            assert_eq!(run(cli).expect("run wave3 new"), ExitCode::SUCCESS);
+        }
+    }
+
+    #[test]
+    fn cli_add_end_to_end_dry_run_apply_idempotency_and_conflicts() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let project_dir = temp.path().join("Shop");
+        let dir_str = project_dir.to_str().expect("utf8 path");
+
+        // 1. Create a base dotnet.webapi project
+        let new_cli = Cli::try_parse_from([
+            "nascore",
+            "new",
+            "Shop",
+            "--blueprint",
+            "dotnet.webapi",
+            "--output",
+            dir_str,
+            "--yes",
+        ])
+        .expect("parse new");
+        assert_eq!(run(new_cli).expect("run new"), ExitCode::SUCCESS);
+        assert!(project_dir.join("nascore.json").is_file());
+
+        // 2. Dry-run add does not touch disk
+        let dry_cli = Cli::try_parse_from([
+            "nascore",
+            "add",
+            "auth.jwt,sec.codeql,mod.github-actions,mod.pre-commit",
+            "--dir",
+            dir_str,
+            "--dry-run",
+        ])
+        .expect("parse add dry-run");
+        assert_eq!(run(dry_cli).expect("run add dry-run"), ExitCode::SUCCESS);
+        assert!(!project_dir.join(".github/workflows/codeql.yml").exists());
+        assert!(!project_dir.join("src/Shop.Api/Auth/JwtOptions.cs").exists());
+
+        // 3. Real add applies files, patches, json merges, packages, and updates nascore.json
+        let add_cli = Cli::try_parse_from([
+            "nascore",
+            "add",
+            "auth.jwt",
+            "sec.codeql",
+            "mod.github-actions",
+            "mod.pre-commit",
+            "--dir",
+            dir_str,
+        ])
+        .expect("parse add");
+        assert_eq!(run(add_cli).expect("run add"), ExitCode::SUCCESS);
+        assert!(
+            project_dir
+                .join("src/Shop.Api/Auth/JwtOptions.cs")
+                .is_file()
+        );
+        assert!(project_dir.join(".github/workflows/codeql.yml").is_file());
+        assert!(project_dir.join(".github/workflows/ci.yml").is_file());
+        assert!(project_dir.join(".pre-commit-config.yaml").is_file());
+
+        // 4. Re-adding an already installed feature succeeds idempotently
+        let repeat_cli = Cli::try_parse_from(["nascore", "add", "sec.codeql", "--dir", dir_str])
+            .expect("parse repeat add");
+        assert_eq!(run(repeat_cli).expect("run repeat add"), ExitCode::SUCCESS);
+
+        // 5. Adding a conflicting feature fails cleanly
+        let conflict_cli = Cli::try_parse_from(["nascore", "add", "auth.cookie", "--dir", dir_str])
+            .expect("parse conflict add");
+        let err = run(conflict_cli).unwrap_err();
+        assert!(err.contains("cannot be used together"));
+    }
+
+    #[test]
+    fn cli_add_protects_existing_files_unless_force_is_set() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let project_dir = temp.path().join("Billing");
+        let dir_str = project_dir.to_str().expect("utf8 path");
+
+        let new_cli = Cli::try_parse_from([
+            "nascore",
+            "new",
+            "Billing",
+            "--blueprint",
+            "node.api",
+            "--output",
+            dir_str,
+            "--yes",
+        ])
+        .expect("parse new");
+        assert_eq!(run(new_cli).expect("run new"), ExitCode::SUCCESS);
+
+        let ci_path = project_dir.join(".github/workflows/ci.yml");
+        std::fs::create_dir_all(ci_path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&ci_path, "# hand-written ci\n").expect("write custom ci");
+
+        let blocked_cli =
+            Cli::try_parse_from(["nascore", "add", "mod.github-actions", "--dir", dir_str])
+                .expect("parse add");
+        let err = run(blocked_cli).unwrap_err();
+        assert!(err.contains("already exists"));
+        assert_eq!(
+            std::fs::read_to_string(&ci_path).expect("read ci"),
+            "# hand-written ci\n"
+        );
+
+        let forced_cli = Cli::try_parse_from([
+            "nascore",
+            "add",
+            "mod.github-actions",
+            "--dir",
+            dir_str,
+            "--force",
+        ])
+        .expect("parse add --force");
+        assert_eq!(run(forced_cli).expect("run add --force"), ExitCode::SUCCESS);
+        assert!(
+            std::fs::read_to_string(&ci_path)
+                .expect("read overwritten ci")
+                .contains("Setup Node.js")
         );
     }
 }

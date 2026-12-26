@@ -1,0 +1,23 @@
+using {{ project_pascal }}.Commands;
+using Xunit;
+
+namespace {{ project_pascal }}.Tests;
+
+public sealed class GreetCommandTests
+{
+    [Fact]
+    public void Execute_FormatsGreeting()
+    {
+        var result = GreetCommand.Execute("Nascore");
+
+        Assert.Contains("Hello, Nascore!", result);
+    }
+
+    [Fact]
+    public void Execute_FallsBackToWorld_WhenBlank()
+    {
+        var result = GreetCommand.Execute("   ");
+
+        Assert.Contains("Hello, World!", result);
+    }
+}

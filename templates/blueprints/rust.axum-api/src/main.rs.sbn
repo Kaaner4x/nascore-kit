@@ -1,0 +1,40 @@
+use std::net::SocketAddr;
+
+use tokio::net::TcpListener;
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+use {{ project_snake }}::{build_router, config::AppConfig, state::AppState};
+
+const APP_NAME: &str = {{ project_name | tojson }};
+
+#[tokio::main]
+async fn main() {
+    tracing_subscriber::registry()
+        .with(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info,{{ project_snake }}=debug")),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let config = AppConfig::from_env();
+    let addr: SocketAddr = config
+        .socket_addr()
+        .expect("APP_HOST and APP_PORT must form a valid socket address");
+
+    let app = build_router(AppState::new());
+    let listener = TcpListener::bind(addr)
+        .await
+        .expect("failed to bind TCP listener");
+
+    tracing::info!("{APP_NAME} listening on http://{addr}");
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .expect("server exited unexpectedly");
+}
+
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("shutdown signal received");
+}

@@ -1,0 +1,21 @@
+import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site";
+
+export const metadata: Metadata = {
+  title: "About",
+};
+
+export default function AboutPage() {
+  return (
+    <article className="space-y-4">
+      <h1 className="text-3xl font-bold tracking-tight">About {siteConfig.name}</h1>
+      <p className="text-slate-300">
+        This project is configured with Next.js static export (
+        <code className="rounded bg-slate-800 px-1.5 py-0.5 text-sm">
+          output: &quot;export&quot;
+        </code>
+        ) so every route builds into fast, CDN-ready static files.
+      </p>
+    </article>
+  );
+}

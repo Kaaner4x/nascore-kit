@@ -1,0 +1,7 @@
+kind: stack
+id: terraform
+displayName: Terraform
+order: 80
+summary:
+  en: "Modular Terraform Infrastructure-as-Code modules and multi-environment cloud stacks."
+  tr: "Modüler Terraform Infrastructure-as-Code modülleri ve çoklu ortam bulut yapıları."

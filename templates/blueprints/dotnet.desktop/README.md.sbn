@@ -1,0 +1,12 @@
+# {{ project_name }}
+
+Cross-platform .NET Desktop application (Avalonia MVVM) generated with **NascoreKit** (`dotnet.desktop`, `{{ tfm }}`).
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project src/{{ project_pascal }}.Desktop
+```

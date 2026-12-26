@@ -1,0 +1,278 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .cargo/config.toml ===
+[build]
+target = "thumbv7em-none-eabihf"
+
+[target.thumbv7em-none-eabihf]
+rustflags = [
+  "-C", "link-arg=-Tlink.x",
+]
+
+=== FILE: .gitignore ===
+/target/
+**/*.rs.bk
+*.elf
+*.bin
+*.hex
+
+=== FILE: Cargo.toml ===
+[package]
+name = "sensor-node"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sensor_node"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sensor-node"
+path = "src/main.rs"
+test = false
+bench = false
+
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+panic-halt = "1.0"
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = "z"
+
+=== FILE: README.md ===
+# Sensor Node
+
+`#![no_std]` embedded firmware skeleton targeting `thumbv7em-none-eabihf` (Rust edition 2024).
+
+## Cross-Compilation
+
+```bash
+rustup target add thumbv7em-none-eabihf
+cargo build --release
+```
+
+## Host Unit Tests
+
+The core state machine in `src/controller.rs` is decoupled from hardware via `OutputPin` and `DelayMs` traits so it can be tested on the host machine:
+
+```bash
+cargo test --lib --target x86_64-unknown-linux-gnu
+```
+
+Replace the host target triple with your local host triple (for example `x86_64-pc-windows-gnu` or `aarch64-apple-darwin`).
+
+=== FILE: build.rs ===
+use std::env;
+use std::fs::File;
+use std::io::Write;
+use std::path::PathBuf;
+
+fn main() {
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR not set"));
+    File::create(out.join("memory.x"))
+        .expect("create memory.x in OUT_DIR")
+        .write_all(include_bytes!("memory.x"))
+        .expect("write memory.x");
+
+    println!("cargo:rustc-link-search={}", out.display());
+    println!("cargo:rerun-if-changed=memory.x");
+}
+
+=== FILE: memory.x ===
+/* Memory layout for Sensor Node (thumbv7em-none-eabihf) */
+/* Adjust FLASH and RAM ORIGIN/LENGTH to match your microcontroller datasheet. */
+MEMORY
+{
+  FLASH : ORIGIN = 0x08000000, LENGTH = 256K
+  RAM   : ORIGIN = 0x20000000, LENGTH = 64K
+}
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "rust.embedded-no-std",
+  "projectName": "Sensor Node",
+  "options": {
+    "rust_edition": "2024",
+    "target_triple": "thumbv7em-none-eabihf"
+  },
+  "features": []
+}
+
+=== FILE: src/board.rs ===
+pub const SYSCLK_HZ: u32 = 48_000_000;
+pub const STATUS_LED_BLINK_MS: u32 = 500;
+
+/// Hardware-independent digital output pin abstraction.
+pub trait OutputPin {
+    type Error;
+
+    fn set_high(&mut self) -> Result<(), Self::Error>;
+    fn set_low(&mut self) -> Result<(), Self::Error>;
+}
+
+/// Hardware-independent millisecond delay abstraction.
+pub trait DelayMs {
+    fn delay_ms(&mut self, ms: u32);
+}
+
+=== FILE: src/controller.rs ===
+use crate::board::{DelayMs, OutputPin, STATUS_LED_BLINK_MS};
+
+/// Hardware-independent firmware state machine suitable for both `#![no_std]`
+/// targets and host-side unit tests.
+pub struct BlinkController<P, D> {
+    led: P,
+    delay: D,
+    interval_ms: u32,
+    led_on: bool,
+    ticks: u32,
+}
+
+impl<P: OutputPin, D: DelayMs> BlinkController<P, D> {
+    pub const fn new(led: P, delay: D) -> Self {
+        Self {
+            led,
+            delay,
+            interval_ms: STATUS_LED_BLINK_MS,
+            led_on: false,
+            ticks: 0,
+        }
+    }
+
+    pub fn tick(&mut self) -> Result<(), P::Error> {
+        self.led_on = !self.led_on;
+        if self.led_on {
+            self.led.set_high()?;
+        } else {
+            self.led.set_low()?;
+        }
+        self.delay.delay_ms(self.interval_ms);
+        self.ticks = self.ticks.wrapping_add(1);
+        Ok(())
+    }
+
+    #[must_use]
+    pub const fn is_led_on(&self) -> bool {
+        self.led_on
+    }
+
+    #[must_use]
+    pub const fn ticks(&self) -> u32 {
+        self.ticks
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BlinkController;
+    use crate::board::{DelayMs, OutputPin, STATUS_LED_BLINK_MS};
+
+    struct MockPin {
+        high: bool,
+        transitions: u32,
+    }
+
+    impl OutputPin for MockPin {
+        type Error = ();
+
+        fn set_high(&mut self) -> Result<(), Self::Error> {
+            self.high = true;
+            self.transitions += 1;
+            Ok(())
+        }
+
+        fn set_low(&mut self) -> Result<(), Self::Error> {
+            self.high = false;
+            self.transitions += 1;
+            Ok(())
+        }
+    }
+
+    struct MockDelay {
+        total_ms: u32,
+    }
+
+    impl DelayMs for MockDelay {
+        fn delay_ms(&mut self, ms: u32) {
+            self.total_ms += ms;
+        }
+    }
+
+    #[test]
+    fn toggles_led_and_advances_ticks() {
+        let pin = MockPin {
+            high: false,
+            transitions: 0,
+        };
+        let delay = MockDelay { total_ms: 0 };
+        let mut controller = BlinkController::new(pin, delay);
+
+        controller.tick().expect("first tick");
+        assert!(controller.is_led_on());
+        assert_eq!(controller.ticks(), 1);
+
+        controller.tick().expect("second tick");
+        assert!(!controller.is_led_on());
+        assert_eq!(controller.ticks(), 2);
+        assert_eq!(controller.delay.total_ms, STATUS_LED_BLINK_MS * 2);
+        assert_eq!(controller.led.transitions, 2);
+    }
+}
+
+=== FILE: src/lib.rs ===
+#![cfg_attr(not(test), no_std)]
+
+pub mod board;
+pub mod controller;
+
+=== FILE: src/main.rs ===
+#![no_std]
+#![no_main]
+
+use cortex_m::asm;
+use cortex_m_rt::entry;
+use panic_halt as _;
+use sensor_node::{
+    board::{DelayMs, OutputPin},
+    controller::BlinkController,
+};
+
+struct StubLed;
+
+impl OutputPin for StubLed {
+    type Error = core::convert::Infallible;
+
+    fn set_high(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    fn set_low(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
+}
+
+struct BusyDelay;
+
+impl DelayMs for BusyDelay {
+    fn delay_ms(&mut self, ms: u32) {
+        for _ in 0..ms {
+            asm::nop();
+        }
+    }
+}
+
+#[entry]
+fn main() -> ! {
+    let mut controller = BlinkController::new(StubLed, BusyDelay);
+
+    loop {
+        let _ = controller.tick();
+    }
+}

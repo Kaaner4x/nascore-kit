@@ -1,0 +1,7 @@
+kind: stack
+id: node
+displayName: Node.js
+order: 30
+summary:
+  en: "Lightweight, extensible Node.js ESM backend services."
+  tr: "Hafif ve genişletilebilir Node.js ESM backend servisleri."

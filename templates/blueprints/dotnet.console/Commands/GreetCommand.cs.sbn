@@ -1,0 +1,10 @@
+namespace {{ project_pascal }}.Commands;
+
+public static class GreetCommand
+{
+    public static string Execute(string name)
+    {
+        var normalized = string.IsNullOrWhiteSpace(name) ? "World" : name.Trim();
+        return $"Hello, {normalized}! Welcome to {{ project_name }}.";
+    }
+}

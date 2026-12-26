@@ -1,0 +1,290 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .editorconfig ===
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_size = 4
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
+
+[*.{csproj,props,targets,xml,xaml,axaml}]
+indent_size = 2
+
+=== FILE: .gitignore ===
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+TestResults/
+coverage/
+appsettings.*.local.json
+.env
+.env.*
+!.env.example
+
+=== FILE: Directory.Build.props ===
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+</Project>
+
+=== FILE: MyDeskApp.sln ===
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.12.35527.113
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{11111111-1111-4111-8111-111111111101}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{11111111-1111-4111-8111-111111111102}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyDeskApp.Desktop", "src\MyDeskApp.Desktop\MyDeskApp.Desktop.csproj", "{44444444-4444-4444-8444-444444444401}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MyDeskApp.Desktop.Tests", "tests\MyDeskApp.Desktop.Tests\MyDeskApp.Desktop.Tests.csproj", "{44444444-4444-4444-8444-444444444402}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{44444444-4444-4444-8444-444444444401}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44444444-4444-4444-8444-444444444401}.Release|Any CPU.Build.0 = Release|Any CPU
+		{44444444-4444-4444-8444-444444444402}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{44444444-4444-4444-8444-444444444402}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{44444444-4444-4444-8444-444444444402}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{44444444-4444-4444-8444-444444444402}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{44444444-4444-4444-8444-444444444401} = {11111111-1111-4111-8111-111111111101}
+		{44444444-4444-4444-8444-444444444402} = {11111111-1111-4111-8111-111111111102}
+	EndGlobalSection
+EndGlobal
+
+=== FILE: README.md ===
+# My Desk App
+
+Cross-platform .NET Desktop application (Avalonia MVVM) generated with **NascoreKit** (`dotnet.desktop`, `net10.0`).
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project src/MyDeskApp.Desktop
+```
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "dotnet.desktop",
+  "projectName": "My Desk App",
+  "options": {
+    "tfm": "net10.0"
+  },
+  "features": []
+}
+
+=== FILE: src/MyDeskApp.Desktop/App.axaml ===
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MyDeskApp.Desktop.App"
+             RequestedThemeVariant="Default">
+  <Application.Styles>
+    <FluentTheme />
+  </Application.Styles>
+</Application>
+
+=== FILE: src/MyDeskApp.Desktop/App.axaml.cs ===
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using MyDeskApp.Desktop.ViewModels;
+using MyDeskApp.Desktop.Views;
+
+namespace MyDeskApp.Desktop;
+
+public sealed partial class App : Application
+{
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.MainWindow = new MainWindow
+            {
+                DataContext = new MainWindowViewModel()
+            };
+        }
+
+        base.OnFrameworkInitializationCompleted();
+    }
+}
+
+=== FILE: src/MyDeskApp.Desktop/MyDeskApp.Desktop.csproj ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MyDeskApp.Desktop</RootNamespace>
+    <AssemblyName>MyDeskApp.Desktop</AssemblyName>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.5" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.5" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.5" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.5" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+</Project>
+
+=== FILE: src/MyDeskApp.Desktop/Program.cs ===
+using Avalonia;
+// <nascore:usings>
+
+namespace MyDeskApp.Desktop;
+
+internal static class Program
+{
+    [STAThread]
+    public static void Main(string[] args) => BuildAvaloniaApp()
+        .StartWithClassicDesktopLifetime(args);
+
+    public static AppBuilder BuildAvaloniaApp()
+        => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
+}
+
+=== FILE: src/MyDeskApp.Desktop/ViewModels/MainWindowViewModel.cs ===
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace MyDeskApp.Desktop.ViewModels;
+
+public sealed partial class MainWindowViewModel : ObservableObject
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ClickSummary))]
+    private int _clickCount;
+
+    public string Greeting => "Welcome to My Desk App";
+
+    public string ClickSummary => ClickCount == 0
+        ? "Click the button to get started."
+        : $"Clicked {ClickCount} time(s).";
+
+    [RelayCommand]
+    private void Increment()
+    {
+        ClickCount++;
+    }
+}
+
+=== FILE: src/MyDeskApp.Desktop/Views/MainWindow.axaml ===
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MyDeskApp.Desktop.ViewModels"
+        x:Class="MyDeskApp.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Width="720"
+        Height="440"
+        Title="My Desk App">
+  <StackPanel Margin="32" Spacing="16" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <TextBlock Text="{Binding Greeting}" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+    <TextBlock Text="{Binding ClickSummary}" FontSize="14" HorizontalAlignment="Center" />
+    <Button Content="Increment Counter" Command="{Binding IncrementCommand}" HorizontalAlignment="Center" />
+  </StackPanel>
+</Window>
+
+=== FILE: src/MyDeskApp.Desktop/Views/MainWindow.axaml.cs ===
+using Avalonia.Controls;
+
+namespace MyDeskApp.Desktop.Views;
+
+public sealed partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+}
+
+=== FILE: src/MyDeskApp.Desktop/app.manifest ===
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="MyDeskApp.Desktop.app"/>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}" />
+    </application>
+  </compatibility>
+</assembly>
+
+=== FILE: tests/MyDeskApp.Desktop.Tests/MainWindowViewModelTests.cs ===
+using MyDeskApp.Desktop.ViewModels;
+using Xunit;
+
+namespace MyDeskApp.Desktop.Tests;
+
+public sealed class MainWindowViewModelTests
+{
+    [Fact]
+    public void IncrementCommand_UpdatesCountAndSummary()
+    {
+        var vm = new MainWindowViewModel();
+
+        vm.IncrementCommand.Execute(null);
+
+        Assert.Equal(1, vm.ClickCount);
+        Assert.Equal("Clicked 1 time(s).", vm.ClickSummary);
+    }
+}
+
+=== FILE: tests/MyDeskApp.Desktop.Tests/MyDeskApp.Desktop.Tests.csproj ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MyDeskApp.Desktop\MyDeskApp.Desktop.csproj" />
+  </ItemGroup>
+</Project>

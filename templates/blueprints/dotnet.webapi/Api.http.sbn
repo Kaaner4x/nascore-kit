@@ -1,0 +1,9 @@
+@HostAddress = http://localhost:5080
+
+GET {{ "{{" }}HostAddress{{ "}}" }}/
+Accept: application/json
+
+###
+
+GET {{ "{{" }}HostAddress{{ "}}" }}/api/weather
+Accept: application/json

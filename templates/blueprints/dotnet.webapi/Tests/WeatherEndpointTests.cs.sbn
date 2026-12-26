@@ -1,0 +1,16 @@
+using {{ project_pascal }}.Api.Endpoints;
+using Xunit;
+
+namespace {{ project_pascal }}.Api.Tests;
+
+public sealed class WeatherEndpointTests
+{
+    [Fact]
+    public void GetForecast_ReturnsFiveDays()
+    {
+        var forecast = WeatherEndpoints.GetForecast();
+
+        Assert.Equal(5, forecast.Count);
+        Assert.All(forecast, item => Assert.False(string.IsNullOrWhiteSpace(item.Summary)));
+    }
+}

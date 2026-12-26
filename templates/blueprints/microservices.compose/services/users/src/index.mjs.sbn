@@ -1,0 +1,38 @@
+import http from "node:http";
+
+const port = Number(process.env.PORT ?? 3001);
+const serviceName = process.env.SERVICE_NAME ?? "users-service";
+
+const users = [
+  { id: "u-1", name: "Ada Lovelace", role: "admin" },
+  { id: "u-2", name: "Grace Hopper", role: "engineer" },
+];
+
+const server = http.createServer((req, res) => {
+  res.setHeader("Content-Type", "application/json");
+
+  if (req.url === "/health") {
+    res.writeHead(200);
+    res.end(JSON.stringify({ status: "ok", service: serviceName }));
+    return;
+  }
+
+  if (req.url === "/users" && req.method === "GET") {
+    res.writeHead(200);
+    res.end(JSON.stringify({ service: serviceName, items: users }));
+    return;
+  }
+
+  res.writeHead(404);
+  res.end(JSON.stringify({ error: "not_found" }));
+});
+
+server.listen(port, "0.0.0.0", () => {
+  console.log(`${serviceName} listening on :${port}`);
+});
+
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+  });
+}

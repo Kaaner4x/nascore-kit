@@ -33,17 +33,17 @@ packages:
       net10.0: "10.0.0"
 files:
   - template: features/auth.jwt/JwtOptions.cs.sbn
-    target: Auth/JwtOptions.cs
+    target: "src/{{ project_pascal }}.Api/Auth/JwtOptions.cs"
 patches:
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: usings
     template: features/auth.jwt/usings.sbn
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: services
     template: features/auth.jwt/services.sbn
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: middleware
     template: features/auth.jwt/middleware.sbn
 jsonMerges:
-  - file: appsettings.json
+  - file: "src/{{ project_pascal }}.Api/appsettings.json"
     template: features/auth.jwt/appsettings.json.sbn

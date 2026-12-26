@@ -1,0 +1,22 @@
+# {{ project_name }}
+
+Cross-platform desktop application built with Tauri v2, Rust (edition {{ rust_edition }}), and Vite + TypeScript.
+
+## Development
+
+```bash
+npm install
+npm run tauri dev
+```
+
+## Testing Rust Backend
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+## Production Build
+
+```bash
+npm run tauri build
+```

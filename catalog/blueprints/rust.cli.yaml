@@ -1,0 +1,44 @@
+kind: blueprint
+id: rust.cli
+displayName: Rust CLI (Clap)
+stack: rust
+category: cli
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Clap alt komutları, modüler lib/bin ayrımı ve birim/entegrasyon testleriyle eksiksiz Rust CLI uygulaması."
+  en: "Complete Rust CLI application with Clap subcommands, lib/bin separation, and unit/integration tests."
+options:
+  - name: rust_edition
+    label: Rust edition
+    default: "2024"
+    choices:
+      - "2024"
+      - "2021"
+    required: true
+packageTarget:
+  file: Cargo.toml
+  format: cargo-toml
+requiredTools:
+  - cargo
+  - rustc
+defaultFeatures: []
+files:
+  - template: blueprints/rust.cli/Cargo.toml.sbn
+    target: Cargo.toml
+  - template: blueprints/rust.cli/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/rust.cli/README.md.sbn
+    target: README.md
+  - template: blueprints/rust.cli/src/main.rs.sbn
+    target: src/main.rs
+  - template: blueprints/rust.cli/src/lib.rs.sbn
+    target: src/lib.rs
+  - template: blueprints/rust.cli/src/cli.rs.sbn
+    target: src/cli.rs
+  - template: blueprints/rust.cli/src/commands/mod.rs.sbn
+    target: src/commands/mod.rs
+  - template: blueprints/rust.cli/src/commands/greet.rs.sbn
+    target: src/commands/greet.rs
+  - template: blueprints/rust.cli/tests/cli_integration.rs.sbn
+    target: tests/cli_integration.rs

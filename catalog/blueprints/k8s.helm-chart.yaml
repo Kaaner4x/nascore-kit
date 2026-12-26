@@ -1,0 +1,46 @@
+kind: blueprint
+id: k8s.helm-chart
+displayName: Kubernetes Helm Chart
+stack: k8s
+category: kubernetes
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Deployment, Service, ServiceAccount, Ingress, HPA ve health probe yapılandırmaları içeren Helm v3 chart şablonu."
+  en: "Production-ready Helm v3 chart with Deployment, Service, ServiceAccount, Ingress, HPA, and health probes."
+options:
+  - name: app_port
+    label: Application container port
+    default: "8080"
+    required: true
+  - name: replica_count
+    label: Default replica count
+    default: "2"
+    required: true
+requiredTools:
+  - helm
+  - kubectl
+defaultFeatures: []
+files:
+  - template: blueprints/k8s.helm-chart/Chart.yaml.sbn
+    target: Chart.yaml
+  - template: blueprints/k8s.helm-chart/values.yaml.sbn
+    target: values.yaml
+  - template: blueprints/k8s.helm-chart/helmignore.sbn
+    target: .helmignore
+  - template: blueprints/k8s.helm-chart/README.md.sbn
+    target: README.md
+  - template: blueprints/k8s.helm-chart/templates/_helpers.tpl.sbn
+    target: templates/_helpers.tpl
+  - template: blueprints/k8s.helm-chart/templates/serviceaccount.yaml.sbn
+    target: templates/serviceaccount.yaml
+  - template: blueprints/k8s.helm-chart/templates/deployment.yaml.sbn
+    target: templates/deployment.yaml
+  - template: blueprints/k8s.helm-chart/templates/service.yaml.sbn
+    target: templates/service.yaml
+  - template: blueprints/k8s.helm-chart/templates/ingress.yaml.sbn
+    target: templates/ingress.yaml
+  - template: blueprints/k8s.helm-chart/templates/hpa.yaml.sbn
+    target: templates/hpa.yaml
+  - template: blueprints/k8s.helm-chart/templates/NOTES.txt.sbn
+    target: templates/NOTES.txt

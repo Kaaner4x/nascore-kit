@@ -1,0 +1,27 @@
+"""Report formatters for security scan findings."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Sequence
+from dataclasses import asdict
+
+from {{ project_snake }}.rules import Finding
+
+
+def format_text(findings: Sequence[Finding]) -> str:
+    if not findings:
+        return "No security findings detected."
+    lines = [
+        f"[{item.severity.upper():<6}] {item.rule_id} {item.file}:{item.line} - {item.message}"
+        for item in findings
+    ]
+    return "\n".join(lines)
+
+
+def format_json(findings: Sequence[Finding]) -> str:
+    payload = {
+        "count": len(findings),
+        "findings": [asdict(item) for item in findings],
+    }
+    return json.dumps(payload, indent=2)

@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.20)
+project({{ project_snake }} VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD {{ c_standard }})
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+add_library({{ project_snake }}_core STATIC
+    src/controller.c
+)
+
+target_include_directories({{ project_snake }}_core
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+if(MSVC)
+    target_compile_options({{ project_snake }}_core PRIVATE /W4 /WX)
+else()
+    target_compile_options({{ project_snake }}_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+add_executable({{ project_slug }}
+    src/main.c
+    src/hal_host.c
+)
+
+target_link_libraries({{ project_slug }} PRIVATE {{ project_snake }}_core)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable({{ project_snake }}_tests
+        tests/test_controller.c
+    )
+    target_link_libraries({{ project_snake }}_tests PRIVATE {{ project_snake }}_core)
+    add_test(NAME controller_unit_tests COMMAND {{ project_snake }}_tests)
+endif()

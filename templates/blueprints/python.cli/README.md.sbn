@@ -1,0 +1,30 @@
+# {{ project_name }}
+
+Command-line tool targeting Python {{ python_version }} using `pyproject.toml`, `argparse`, and `pytest`.
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
+## Usage
+
+```bash
+{{ project_slug }} greet --name World
+{{ project_slug }} greet --name World --uppercase
+{{ project_slug }} version
+```
+
+Or run directly as a module:
+
+```bash
+python -m {{ project_snake }} greet --name World
+```
+
+## Testing
+
+```bash
+pytest
+```

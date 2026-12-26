@@ -4,7 +4,7 @@ pub use validator::{
     CatalogValidator, ValidationIssue, ValidationReport, ValidationSeverity, ValidationStats,
 };
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -13,7 +13,7 @@ use include_dir::{Dir, include_dir};
 use minijinja::{Environment, Value as JinjaValue};
 use nascore_catalog::{Catalog, PackageFormat, PackageRef};
 use nascore_engine::{BlueprintResolver, ResolutionError};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
@@ -50,6 +50,18 @@ pub enum GenerationError {
 
     #[error("unsafe target path: {0}")]
     UnsafeTargetPath(String),
+
+    #[error("nascore.json not found in '{0}' (is this a Nascore-generated project?)")]
+    ManifestNotFound(String),
+
+    #[error("invalid nascore.json at '{path}': {message}")]
+    InvalidManifest { path: String, message: String },
+
+    #[error("no features specified to add")]
+    NoFeaturesRequested,
+
+    #[error("target file already exists: '{0}' (re-run with --force to overwrite)")]
+    FileAlreadyExists(String),
 
     #[error("failed to write '{path}': {source}")]
     Io {
@@ -114,14 +126,95 @@ pub struct GenerationPlan {
     pub files: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct NascoreManifest<'a> {
-    nascore_version: &'static str,
-    blueprint: &'a str,
-    project_name: &'a str,
-    options: &'a BTreeMap<String, String>,
-    features: Vec<&'a str>,
+pub struct ProjectManifest {
+    pub nascore_version: String,
+    pub blueprint: String,
+    pub project_name: String,
+    #[serde(default)]
+    pub options: BTreeMap<String, String>,
+    #[serde(default)]
+    pub features: Vec<String>,
+}
+
+impl ProjectManifest {
+    pub fn load(project_dir: &Path) -> Result<Self, GenerationError> {
+        let manifest_path = project_dir.join("nascore.json");
+        if !manifest_path.is_file() {
+            return Err(GenerationError::ManifestNotFound(
+                project_dir.display().to_string(),
+            ));
+        }
+
+        let raw = fs::read_to_string(&manifest_path).map_err(|source| GenerationError::Io {
+            path: manifest_path.display().to_string(),
+            source,
+        })?;
+
+        let manifest: Self =
+            serde_json::from_str(&raw).map_err(|err| GenerationError::InvalidManifest {
+                path: manifest_path.display().to_string(),
+                message: err.to_string(),
+            })?;
+
+        if manifest.blueprint.trim().is_empty() {
+            return Err(GenerationError::InvalidManifest {
+                path: manifest_path.display().to_string(),
+                message: "'blueprint' cannot be empty".to_string(),
+            });
+        }
+        if manifest.project_name.trim().is_empty() {
+            return Err(GenerationError::InvalidManifest {
+                path: manifest_path.display().to_string(),
+                message: "'projectName' cannot be empty".to_string(),
+            });
+        }
+
+        Ok(manifest)
+    }
+
+    pub fn to_pretty_json(&self) -> Result<String, GenerationError> {
+        let mut out =
+            serde_json::to_string_pretty(self).map_err(|err| GenerationError::JsonMerge {
+                file: "nascore.json".to_string(),
+                message: err.to_string(),
+            })?;
+        out.push('\n');
+        Ok(out)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct AddFeaturesRequest {
+    pub project_dir: PathBuf,
+    pub features: Vec<String>,
+    pub clean_markers: bool,
+    pub force: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileChangeKind {
+    Created,
+    Modified,
+}
+
+#[derive(Debug, Clone)]
+pub struct AddFeaturesPlan {
+    pub blueprint_id: String,
+    pub stack: String,
+    pub project_name: String,
+    pub already_installed: Vec<String>,
+    pub added_features: Vec<String>,
+    pub final_features: Vec<String>,
+    pub file_changes: BTreeMap<String, (FileChangeKind, String)>,
+}
+
+impl AddFeaturesPlan {
+    #[must_use]
+    pub fn is_noop(&self) -> bool {
+        self.added_features.is_empty()
+    }
 }
 
 pub struct PatchEngine;
@@ -533,27 +626,22 @@ impl<'a> ProjectGenerator<'a> {
             }
         }
 
-        let manifest = NascoreManifest {
-            nascore_version: env!("CARGO_PKG_VERSION"),
-            blueprint: &resolved.blueprint.id,
-            project_name: &request.project_name,
-            options: &resolved.options,
-            features: feature_ids.clone(),
+        let final_features: Vec<String> = feature_ids.into_iter().map(String::from).collect();
+        let manifest = ProjectManifest {
+            nascore_version: env!("CARGO_PKG_VERSION").to_string(),
+            blueprint: resolved.blueprint.id.clone(),
+            project_name: request.project_name.clone(),
+            options: resolved.options.clone(),
+            features: final_features.clone(),
         };
-        let mut manifest_json =
-            serde_json::to_string_pretty(&manifest).map_err(|err| GenerationError::JsonMerge {
-                file: "nascore.json".to_string(),
-                message: err.to_string(),
-            })?;
-        manifest_json.push('\n');
-        files.insert("nascore.json".to_string(), manifest_json);
+        files.insert("nascore.json".to_string(), manifest.to_pretty_json()?);
 
         Ok(GenerationPlan {
             blueprint_id: resolved.blueprint.id.clone(),
             stack: resolved.blueprint.stack.clone(),
             project_name: request.project_name.clone(),
             options: resolved.options,
-            features: feature_ids.into_iter().map(String::from).collect(),
+            features: final_features,
             files,
         })
     }
@@ -564,6 +652,181 @@ impl<'a> ProjectGenerator<'a> {
         plan: &GenerationPlan,
     ) -> Result<(), GenerationError> {
         write_files_with_rollback(output_dir, &plan.files)
+    }
+
+    pub fn plan_add(
+        &self,
+        request: &AddFeaturesRequest,
+    ) -> Result<AddFeaturesPlan, GenerationError> {
+        let requested = dedup_requested_features(&request.features)?;
+
+        let manifest = ProjectManifest::load(&request.project_dir)?;
+
+        let mut combined = manifest.features.clone();
+        combined.extend(requested.iter().cloned());
+
+        let resolved = BlueprintResolver::resolve(
+            &manifest.blueprint,
+            &manifest.options,
+            &combined,
+            self.catalog,
+        )?;
+
+        let existing_set: BTreeSet<&str> = manifest.features.iter().map(String::as_str).collect();
+        let already_installed: Vec<String> = requested
+            .iter()
+            .filter(|id| existing_set.contains(id.as_str()))
+            .cloned()
+            .collect();
+
+        let new_features: Vec<&nascore_catalog::FeatureDefinition> = resolved
+            .features
+            .iter()
+            .copied()
+            .filter(|f| !existing_set.contains(f.id.as_str()))
+            .collect();
+
+        let final_features: Vec<String> = resolved.features.iter().map(|f| f.id.clone()).collect();
+
+        if new_features.is_empty() {
+            return Ok(AddFeaturesPlan {
+                blueprint_id: resolved.blueprint.id.clone(),
+                stack: resolved.blueprint.stack.clone(),
+                project_name: manifest.project_name,
+                already_installed,
+                added_features: Vec::new(),
+                final_features: manifest.features,
+                file_changes: BTreeMap::new(),
+            });
+        }
+
+        let final_feature_refs: Vec<&str> = final_features.iter().map(String::as_str).collect();
+        let ctx = build_template_context(
+            &manifest.project_name,
+            &resolved.blueprint.id,
+            &resolved.blueprint.stack,
+            &resolved.options,
+            &final_feature_refs,
+        );
+
+        let mut staged: BTreeMap<String, (FileChangeKind, String)> = BTreeMap::new();
+
+        for feature in &new_features {
+            self.apply_feature_for_add(
+                feature,
+                &ctx,
+                &request.project_dir,
+                request.force,
+                &mut staged,
+            )?;
+        }
+
+        let new_packages: Vec<&PackageRef> = new_features
+            .iter()
+            .flat_map(|f| f.packages.iter())
+            .collect();
+        inject_packages_for_add(
+            resolved.blueprint,
+            &resolved.options,
+            &new_packages,
+            &ctx,
+            &request.project_dir,
+            &mut staged,
+        )?;
+
+        if request.clean_markers {
+            for (_, content) in staged.values_mut() {
+                if content.contains("<nascore:") {
+                    *content = PatchEngine::clean_markers(content);
+                }
+            }
+        }
+
+        let updated_manifest = ProjectManifest {
+            nascore_version: env!("CARGO_PKG_VERSION").to_string(),
+            blueprint: resolved.blueprint.id.clone(),
+            project_name: manifest.project_name.clone(),
+            options: resolved.options,
+            features: final_features.clone(),
+        };
+        staged.insert(
+            "nascore.json".to_string(),
+            (FileChangeKind::Modified, updated_manifest.to_pretty_json()?),
+        );
+
+        let added_features = new_features.iter().map(|f| f.id.clone()).collect();
+
+        Ok(AddFeaturesPlan {
+            blueprint_id: resolved.blueprint.id.clone(),
+            stack: resolved.blueprint.stack.clone(),
+            project_name: manifest.project_name,
+            already_installed,
+            added_features,
+            final_features,
+            file_changes: staged,
+        })
+    }
+
+    pub fn apply_add_plan(
+        &self,
+        project_dir: &Path,
+        plan: &AddFeaturesPlan,
+    ) -> Result<(), GenerationError> {
+        if plan.is_noop() {
+            return Ok(());
+        }
+        write_add_changes_with_rollback(project_dir, &plan.file_changes)
+    }
+
+    pub fn add_features(
+        &self,
+        request: &AddFeaturesRequest,
+    ) -> Result<AddFeaturesPlan, GenerationError> {
+        let plan = self.plan_add(request)?;
+        self.apply_add_plan(&request.project_dir, &plan)?;
+        Ok(plan)
+    }
+
+    fn apply_feature_for_add(
+        &self,
+        feature: &nascore_catalog::FeatureDefinition,
+        ctx: &JinjaValue,
+        project_dir: &Path,
+        force: bool,
+        staged: &mut BTreeMap<String, (FileChangeKind, String)>,
+    ) -> Result<(), GenerationError> {
+        for file in &feature.files {
+            let target = render_inline(&file.target, ctx, "feature.files.target")?;
+            validate_relative_path(&target)?;
+            if !force && !staged.contains_key(&target) && project_dir.join(&target).is_file() {
+                return Err(GenerationError::FileAlreadyExists(target));
+            }
+            let rendered = self.render_template(&file.template, ctx)?;
+            let kind = determine_change_kind(staged, project_dir, &target);
+            staged.insert(target, (kind, rendered));
+        }
+
+        for patch in &feature.patches {
+            let target_file = render_inline(&patch.file, ctx, "feature.patches.file")?;
+            validate_relative_path(&target_file)?;
+            let current = load_staged_or_disk(staged, project_dir, &target_file)?;
+            let snippet = self.render_template(&patch.template, ctx)?;
+            let updated = PatchEngine::apply(&current, &patch.slot, &snippet)?;
+            let kind = determine_change_kind(staged, project_dir, &target_file);
+            staged.insert(target_file, (kind, updated));
+        }
+
+        for merge in &feature.json_merges {
+            let target_file = render_inline(&merge.file, ctx, "feature.jsonMerges.file")?;
+            validate_relative_path(&target_file)?;
+            let current = load_staged_or_disk(staged, project_dir, &target_file)?;
+            let overlay = self.render_template(&merge.template, ctx)?;
+            let updated = JsonMerge::merge(&current, &overlay, &target_file)?;
+            let kind = determine_change_kind(staged, project_dir, &target_file);
+            staged.insert(target_file, (kind, updated));
+        }
+
+        Ok(())
     }
 
     fn apply_feature(
@@ -623,6 +886,159 @@ impl<'a> ProjectGenerator<'a> {
     }
 }
 
+/// Maps common Latin/Turkish/European diacritics to ASCII equivalents while
+/// preserving case so camelCase and acronym boundaries remain intact.
+fn transliterate_to_ascii(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        if ch.is_ascii() {
+            out.push(ch);
+            continue;
+        }
+        let mapped = match ch {
+            'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' | 'Ă' | 'Ą' => "A",
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+            'Æ' => "Ae",
+            'æ' => "ae",
+            'Ç' | 'Ć' | 'Č' => "C",
+            'ç' | 'ć' | 'č' => "c",
+            'Ď' | 'Đ' => "D",
+            'ď' | 'đ' => "d",
+            'È' | 'É' | 'Ê' | 'Ë' | 'Ē' | 'Ĕ' | 'Ę' | 'Ě' => "E",
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ę' | 'ě' => "e",
+            'Ğ' | 'Ĝ' | 'Ġ' => "G",
+            'ğ' | 'ĝ' | 'ġ' => "g",
+            'Ì' | 'Í' | 'Î' | 'Ï' | 'İ' | 'Ī' | 'Į' => "I",
+            'ì' | 'í' | 'î' | 'ï' | 'ı' | 'ī' | 'į' => "i",
+            'Ł' => "L",
+            'ł' => "l",
+            'Ñ' | 'Ń' | 'Ň' => "N",
+            'ñ' | 'ń' | 'ň' => "n",
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' | 'Ő' => "O",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => "o",
+            'Œ' => "Oe",
+            'œ' => "oe",
+            'Ř' | 'Ŕ' => "R",
+            'ř' | 'ŕ' => "r",
+            'Ş' | 'Ś' | 'Š' => "S",
+            'ş' | 'ś' | 'š' => "s",
+            'ß' => "ss",
+            'Ť' | 'Ţ' => "T",
+            'ť' | 'ţ' => "t",
+            'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' | 'Ů' | 'Ű' | 'Ų' => "U",
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => "u",
+            'Ý' | 'Ÿ' => "Y",
+            'ý' | 'ÿ' => "y",
+            'Ź' | 'Ż' | 'Ž' => "Z",
+            'ź' | 'ż' | 'ž' => "z",
+            _ => " ",
+        };
+        out.push_str(mapped);
+    }
+    out
+}
+
+/// Splits an arbitrary project name into ASCII alphanumeric word tokens, respecting
+/// separators (`-`, `_`, whitespace, symbols) as well as camelCase and acronym boundaries.
+fn split_identifier_words(input: &str) -> Vec<String> {
+    let ascii = transliterate_to_ascii(input);
+    let mut words = Vec::new();
+    let chars: Vec<char> = ascii.chars().collect();
+    let mut current = String::new();
+
+    for (idx, &ch) in chars.iter().enumerate() {
+        if !ch.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                words.push(std::mem::take(&mut current));
+            }
+            continue;
+        }
+
+        if !current.is_empty() && ch.is_ascii_uppercase() {
+            let prev = chars[idx - 1];
+            let next_is_lower = chars.get(idx + 1).is_some_and(char::is_ascii_lowercase);
+            if prev.is_ascii_lowercase()
+                || prev.is_ascii_digit()
+                || (prev.is_ascii_uppercase() && next_is_lower)
+            {
+                words.push(std::mem::take(&mut current));
+            }
+        }
+
+        current.push(ch);
+    }
+
+    if !current.is_empty() {
+        words.push(current);
+    }
+
+    words
+}
+
+/// Converts a project name to a valid ASCII `PascalCase` identifier (e.g. `example-project` -> `ExampleProject`).
+/// Ensures the result is non-empty and does not start with a digit so it is valid in C# namespaces/filenames.
+#[must_use]
+pub fn to_pascal_case(input: &str) -> String {
+    let words = split_identifier_words(input);
+    if words.is_empty() {
+        return "App".to_string();
+    }
+
+    let mut out = String::new();
+    for word in words {
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            out.push(first.to_ascii_uppercase());
+            for rest in chars {
+                out.push(rest.to_ascii_lowercase());
+            }
+        }
+    }
+
+    if out.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        format!("App{out}")
+    } else {
+        out
+    }
+}
+
+/// Converts a project name to a lowercase ASCII kebab-case slug (e.g. `My App` -> `my-app`).
+#[must_use]
+pub fn to_slug(input: &str) -> String {
+    let words = split_identifier_words(input);
+    if words.is_empty() {
+        return "app".to_string();
+    }
+
+    words
+        .into_iter()
+        .map(|w| w.to_ascii_lowercase())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Converts a project name to a valid lowercase ASCII `snake_case` identifier (e.g. `My App` -> `my_app`).
+/// Ensures the result does not start with a digit so it is valid in Android/Java package IDs and identifiers.
+#[must_use]
+pub fn to_snake_case(input: &str) -> String {
+    let words = split_identifier_words(input);
+    if words.is_empty() {
+        return "app".to_string();
+    }
+
+    let out = words
+        .into_iter()
+        .map(|w| w.to_ascii_lowercase())
+        .collect::<Vec<_>>()
+        .join("_");
+
+    if out.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        format!("app_{out}")
+    } else {
+        out
+    }
+}
+
 fn build_template_context(
     project_name: &str,
     blueprint: &str,
@@ -634,12 +1050,29 @@ fn build_template_context(
     for (k, v) in options {
         map.insert(k.clone(), JinjaValue::from(v.as_str()));
     }
+    let project_pascal = to_pascal_case(project_name);
+    let project_slug = to_slug(project_name);
+    let project_snake = to_snake_case(project_name);
     map.insert("options".to_string(), JinjaValue::from_serialize(options));
     map.insert("project_name".to_string(), JinjaValue::from(project_name));
+    map.insert(
+        "project_pascal".to_string(),
+        JinjaValue::from(project_pascal),
+    );
+    map.insert("project_slug".to_string(), JinjaValue::from(project_slug));
+    map.insert("project_snake".to_string(), JinjaValue::from(project_snake));
     map.insert("blueprint".to_string(), JinjaValue::from(blueprint));
     map.insert("stack".to_string(), JinjaValue::from(stack));
     map.insert("features".to_string(), JinjaValue::from_serialize(features));
     JinjaValue::from_serialize(&map)
+}
+
+fn new_template_env<'a>() -> Environment<'a> {
+    let mut env = Environment::new();
+    env.add_filter("tojson", |value: JinjaValue| {
+        serde_json::to_string(&value).unwrap_or_else(|_| "null".to_string())
+    });
+    env
 }
 
 fn render_inline(
@@ -647,7 +1080,7 @@ fn render_inline(
     ctx: &JinjaValue,
     template_name: &str,
 ) -> Result<String, GenerationError> {
-    let mut env = Environment::new();
+    let mut env = new_template_env();
     env.add_template(template_name, source)
         .map_err(|err| GenerationError::TemplateRender {
             template: template_name.to_string(),
@@ -742,6 +1175,184 @@ fn rollback(created_files: &[PathBuf], output_dir: &Path, remove_root: bool) {
     }
 }
 
+fn dedup_requested_features(raw_features: &[String]) -> Result<Vec<String>, GenerationError> {
+    let mut requested = Vec::new();
+    let mut seen_req = BTreeSet::new();
+    for raw in raw_features {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen_req.insert(trimmed.to_string()) {
+            requested.push(trimmed.to_string());
+        }
+    }
+    if requested.is_empty() {
+        return Err(GenerationError::NoFeaturesRequested);
+    }
+    Ok(requested)
+}
+
+fn inject_packages_for_add(
+    blueprint: &nascore_catalog::BlueprintDefinition,
+    options: &BTreeMap<String, String>,
+    packages: &[&PackageRef],
+    ctx: &JinjaValue,
+    project_dir: &Path,
+    staged: &mut BTreeMap<String, (FileChangeKind, String)>,
+) -> Result<(), GenerationError> {
+    if packages.is_empty() {
+        return Ok(());
+    }
+    let pkg_target =
+        blueprint
+            .package_target
+            .as_ref()
+            .ok_or_else(|| GenerationError::PackageTargetMissing {
+                blueprint: blueprint.id.clone(),
+            })?;
+    let target_file = render_inline(&pkg_target.file, ctx, "blueprint.packageTarget.file")?;
+    validate_relative_path(&target_file)?;
+
+    let current = load_staged_or_disk(staged, project_dir, &target_file)?;
+    let target_key = pkg_target
+        .version_option
+        .as_deref()
+        .and_then(|opt| options.get(opt))
+        .map(String::as_str);
+
+    let updated = PackageInjector::inject(
+        pkg_target.format,
+        &current,
+        packages,
+        target_key,
+        &target_file,
+    )?;
+    let kind = determine_change_kind(staged, project_dir, &target_file);
+    staged.insert(target_file, (kind, updated));
+    Ok(())
+}
+
+fn determine_change_kind(
+    staged: &BTreeMap<String, (FileChangeKind, String)>,
+    project_dir: &Path,
+    relative: &str,
+) -> FileChangeKind {
+    if let Some((kind, _)) = staged.get(relative) {
+        return *kind;
+    }
+    if project_dir.join(relative).exists() {
+        FileChangeKind::Modified
+    } else {
+        FileChangeKind::Created
+    }
+}
+
+fn load_staged_or_disk(
+    staged: &BTreeMap<String, (FileChangeKind, String)>,
+    project_dir: &Path,
+    relative: &str,
+) -> Result<String, GenerationError> {
+    if let Some((_, content)) = staged.get(relative) {
+        return Ok(content.clone());
+    }
+    let full_path = project_dir.join(relative);
+    if !full_path.is_file() {
+        return Err(GenerationError::PatchTargetMissing(relative.to_string()));
+    }
+    fs::read_to_string(&full_path).map_err(|source| GenerationError::Io {
+        path: full_path.display().to_string(),
+        source,
+    })
+}
+
+fn collect_missing_dirs(dir: &Path, root: &Path) -> Vec<PathBuf> {
+    let mut missing = Vec::new();
+    let mut current = dir;
+    while current != root && !current.exists() {
+        missing.push(current.to_path_buf());
+        match current.parent() {
+            Some(parent) => current = parent,
+            None => break,
+        }
+    }
+    missing.reverse();
+    missing
+}
+
+fn write_add_changes_with_rollback(
+    project_dir: &Path,
+    changes: &BTreeMap<String, (FileChangeKind, String)>,
+) -> Result<(), GenerationError> {
+    let mut backups: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let mut created_files: Vec<PathBuf> = Vec::new();
+    let mut created_dirs: Vec<PathBuf> = Vec::new();
+    let mut created_dir_set: BTreeSet<PathBuf> = BTreeSet::new();
+
+    for (relative, (_, content)) in changes {
+        validate_relative_path(relative)?;
+        let full_path = project_dir.join(relative);
+
+        if full_path.exists() {
+            match fs::read(&full_path) {
+                Ok(original) => backups.push((full_path.clone(), original)),
+                Err(source) => {
+                    rollback_add(&backups, &created_files, &created_dirs);
+                    return Err(GenerationError::Io {
+                        path: full_path.display().to_string(),
+                        source,
+                    });
+                }
+            }
+        } else {
+            if let Some(parent) = full_path.parent() {
+                let missing = collect_missing_dirs(parent, project_dir);
+                if let Err(source) = fs::create_dir_all(parent) {
+                    for dir in missing {
+                        if created_dir_set.insert(dir.clone()) {
+                            created_dirs.push(dir);
+                        }
+                    }
+                    rollback_add(&backups, &created_files, &created_dirs);
+                    return Err(GenerationError::Io {
+                        path: parent.display().to_string(),
+                        source,
+                    });
+                }
+                for dir in missing {
+                    if created_dir_set.insert(dir.clone()) {
+                        created_dirs.push(dir);
+                    }
+                }
+            }
+            created_files.push(full_path.clone());
+        }
+
+        if let Err(source) = fs::write(&full_path, content) {
+            rollback_add(&backups, &created_files, &created_dirs);
+            return Err(GenerationError::Io {
+                path: full_path.display().to_string(),
+                source,
+            });
+        }
+    }
+
+    Ok(())
+}
+
+fn rollback_add(
+    backups: &[(PathBuf, Vec<u8>)],
+    created_files: &[PathBuf],
+    created_dirs: &[PathBuf],
+) {
+    for (path, original) in backups.iter().rev() {
+        let _ = fs::write(path, original);
+    }
+    for path in created_files.iter().rev() {
+        let _ = fs::remove_file(path);
+    }
+    for dir in created_dirs.iter().rev() {
+        let _ = fs::remove_dir(dir);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use nascore_catalog::{
@@ -764,6 +1375,50 @@ mod tests {
     }
 
     #[test]
+    fn naming_helpers_handle_separators_camel_case_acronyms_and_edge_cases() {
+        assert_eq!(to_pascal_case("example-project"), "ExampleProject");
+        assert_eq!(to_slug("example-project"), "example-project");
+        assert_eq!(to_snake_case("example-project"), "example_project");
+
+        assert_eq!(to_pascal_case("My App"), "MyApp");
+        assert_eq!(to_slug("My App"), "my-app");
+        assert_eq!(to_snake_case("My App"), "my_app");
+
+        assert_eq!(to_pascal_case("BillingApi"), "BillingApi");
+        assert_eq!(to_slug("BillingApi"), "billing-api");
+        assert_eq!(to_snake_case("BillingApi"), "billing_api");
+
+        assert_eq!(to_pascal_case("HTTPServer"), "HttpServer");
+        assert_eq!(to_slug("HTTPServer"), "http-server");
+        assert_eq!(to_snake_case("HTTPServer"), "http_server");
+
+        assert_eq!(to_pascal_case("123-app"), "App123App");
+        assert_eq!(to_slug("123-app"), "123-app");
+        assert_eq!(to_snake_case("123-app"), "app_123_app");
+
+        // Turkish & European diacritics fold cleanly to ASCII
+        assert_eq!(to_pascal_case("Örnek Proje"), "OrnekProje");
+        assert_eq!(to_slug("Örnek Proje"), "ornek-proje");
+        assert_eq!(to_snake_case("Örnek Proje"), "ornek_proje");
+
+        assert_eq!(to_pascal_case("İstanbul API"), "IstanbulApi");
+        assert_eq!(to_slug("İstanbul API"), "istanbul-api");
+        assert_eq!(to_snake_case("İstanbul API"), "istanbul_api");
+
+        assert_eq!(to_pascal_case("İSTANBUL"), "Istanbul");
+        assert_eq!(to_slug("Çalışma Şeması"), "calisma-semasi");
+        assert_eq!(to_snake_case("Über-Café"), "uber_cafe");
+
+        // Pure punctuation or non-Latin symbols fall back safely
+        assert_eq!(to_pascal_case("---"), "App");
+        assert_eq!(to_slug("---"), "app");
+        assert_eq!(to_snake_case(""), "app");
+        assert_eq!(to_pascal_case("日本語"), "App");
+        assert_eq!(to_slug("日本語"), "app");
+        assert_eq!(to_snake_case("日本語"), "app");
+    }
+
+    #[test]
     fn plan_dotnet_jwt_and_healthchecks_composes_program_cs() {
         let catalog = Catalog::load_default().expect("catalog");
         let generator = ProjectGenerator::new(&catalog);
@@ -776,14 +1431,16 @@ mod tests {
             ))
             .expect("plan");
 
-        let program = &files["Program.cs"];
-        assert!(program.contains("using Shop.Auth;"));
+        let program = &files["src/Shop.Api/Program.cs"];
+        assert!(program.contains("using Shop.Api.Auth;"));
         assert!(program.contains("AddJwtBearer"));
         assert!(program.contains("AddHealthChecks"));
         assert!(program.contains("MapHealthChecks"));
         assert!(program.contains("app.UseAuthentication();"));
         assert!(program.contains("<nascore:services>"));
-        assert!(program.contains("Shop çalışıyor"));
+        assert!(program.contains("service = \"Shop\""));
+        assert!(files.contains_key("Shop.sln"));
+        assert!(files.contains_key("tests/Shop.Api.Tests/Shop.Api.Tests.csproj"));
         assert!(files["nascore.json"].contains("\"blueprint\": \"dotnet.webapi\""));
     }
 
@@ -796,7 +1453,7 @@ mod tests {
             .plan(&dotnet_request("net10.0", &["auth.jwt"], true))
             .expect("plan");
 
-        assert!(!files["Program.cs"].contains("<nascore:"));
+        assert!(!files["src/Shop.Api/Program.cs"].contains("<nascore:"));
     }
 
     #[test]
@@ -808,11 +1465,113 @@ mod tests {
             .plan(&dotnet_request("net8.0", &["auth.jwt"], false))
             .expect("plan");
 
-        assert!(files["Shop.csproj"].contains("Microsoft.AspNetCore.Authentication.JwtBearer"));
-        assert!(files["Shop.csproj"].contains("Version=\"8.0.11\""));
-        assert!(files["appsettings.json"].contains("\"Jwt\""));
-        assert!(files["appsettings.json"].contains("\"Logging\""));
-        assert!(files.contains_key("Auth/JwtOptions.cs"));
+        assert!(
+            files["src/Shop.Api/Shop.Api.csproj"]
+                .contains("Microsoft.AspNetCore.Authentication.JwtBearer")
+        );
+        assert!(files["src/Shop.Api/Shop.Api.csproj"].contains("Version=\"8.0.11\""));
+        assert!(files["src/Shop.Api/appsettings.json"].contains("\"Jwt\""));
+        assert!(files["src/Shop.Api/appsettings.json"].contains("\"Logging\""));
+        assert!(files.contains_key("src/Shop.Api/Auth/JwtOptions.cs"));
+    }
+
+    #[test]
+    fn plan_hyphenated_project_name_produces_valid_dotnet_and_nextjs_identifiers() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+
+        let dotnet_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "dotnet.webapi".to_string(),
+                project_name: "example-project".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::from([("tfm".to_string(), "net10.0".to_string())]),
+                features: vec!["auth.jwt".to_string(), "mod.docker".to_string()],
+                clean_markers: false,
+            })
+            .expect("dotnet plan");
+        assert!(dotnet_files.contains_key("ExampleProject.sln"));
+        assert!(dotnet_files.contains_key("src/ExampleProject.Api/ExampleProject.Api.csproj"));
+        assert!(
+            dotnet_files["src/ExampleProject.Api/Auth/JwtOptions.cs"]
+                .contains("namespace ExampleProject.Api.Auth;")
+        );
+        assert!(dotnet_files["docker-compose.yml"].contains("container_name: example-project"));
+
+        let next_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "nextjs.app-router".to_string(),
+                project_name: "My App".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.docker".to_string()],
+                clean_markers: false,
+            })
+            .expect("nextjs plan");
+        assert!(next_files["package.json"].contains("\"name\": \"my-app\""));
+        assert!(next_files["src/app/api/health/route.ts"].contains("\"my-app\""));
+        assert!(next_files["docker-compose.yml"].contains("container_name: my-app"));
+    }
+
+    #[test]
+    fn plan_wave1_regressions_non_ascii_maui_desktop_and_node_slug() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+
+        // 1. dotnet.desktop must reference Avalonia.Fonts.Inter when Program.cs calls WithInterFont()
+        let desktop_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "dotnet.desktop".to_string(),
+                project_name: "My Desktop".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("desktop plan");
+        assert!(desktop_files["src/MyDesktop.Desktop/Program.cs"].contains(".WithInterFont()"));
+        assert!(
+            desktop_files["src/MyDesktop.Desktop/MyDesktop.Desktop.csproj"]
+                .contains("Include=\"Avalonia.Fonts.Inter\"")
+        );
+
+        // 2. dotnet.maui with Turkish name: ASCII identifiers, valid Windows MSIX Identity (no underscores), and MacCatalyst files
+        let maui_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "dotnet.maui".to_string(),
+                project_name: "Örnek Proje".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("maui plan");
+        assert!(maui_files.contains_key("OrnekProje.sln"));
+        assert!(
+            maui_files["src/OrnekProje/OrnekProje.csproj"]
+                .contains("<ApplicationId>com.nascore.ornek_proje</ApplicationId>")
+        );
+        assert!(
+            maui_files["src/OrnekProje/Platforms/Windows/Package.appxmanifest"]
+                .contains("Identity Name=\"com.nascore.ornek-proje\"")
+        );
+        assert!(maui_files.contains_key("src/OrnekProje/Platforms/MacCatalyst/AppDelegate.cs"));
+        assert!(maui_files.contains_key("src/OrnekProje/Platforms/MacCatalyst/Program.cs"));
+        assert!(maui_files.contains_key("src/OrnekProje/Platforms/MacCatalyst/Info.plist"));
+
+        // 3. node.api with spaced/non-ASCII name produces valid npm slug
+        let node_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "node.api".to_string(),
+                project_name: "Örnek Node App".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.docker".to_string()],
+                clean_markers: false,
+            })
+            .expect("node plan");
+        assert!(node_files["package.json"].contains("\"name\": \"ornek-node-app\""));
+        assert!(node_files["docker-compose.yml"].contains("container_name: ornek-node-app"));
     }
 
     #[test]
@@ -834,11 +1593,11 @@ mod tests {
 
         let files = generator.plan(&req).expect("plan");
         assert!(files.contains_key("package.json"));
-        assert!(files["package.json"].contains("\"name\": \"billingapi\""));
+        assert!(files["package.json"].contains("\"name\": \"billing-api\""));
         assert!(files["package.json"].contains("\">=\"") || files["package.json"].contains(">=22"));
         assert!(files["src/index.mjs"].contains("8080"));
         assert!(files[".env.example"].contains("PORT=8080"));
-        assert!(files["docker-compose.yml"].contains("container_name: billingapi"));
+        assert!(files["docker-compose.yml"].contains("container_name: billing-api"));
         assert!(files["nascore.json"].contains("\"blueprint\": \"node.api\""));
     }
 
@@ -1082,10 +1841,20 @@ mod tests {
         };
 
         let files = generator.generate(&req).expect("generate");
-        assert!(dir.path().join("Shop/Program.cs").is_file());
-        assert!(dir.path().join("Shop/Auth/JwtOptions.cs").is_file());
+        assert!(dir.path().join("Shop/Shop.sln").is_file());
+        assert!(dir.path().join("Shop/src/Shop.Api/Program.cs").is_file());
+        assert!(
+            dir.path()
+                .join("Shop/src/Shop.Api/Auth/JwtOptions.cs")
+                .is_file()
+        );
+        assert!(
+            dir.path()
+                .join("Shop/tests/Shop.Api.Tests/Shop.Api.Tests.csproj")
+                .is_file()
+        );
         assert!(dir.path().join("Shop/nascore.json").is_file());
-        assert_eq!(files.len(), 5);
+        assert_eq!(files.len(), 16);
     }
 
     #[test]
@@ -1108,5 +1877,635 @@ mod tests {
         let base = "fn main() {\n    // <nascore:body>\n}\n";
         let patched = PatchEngine::apply(base, "body", "let x = 1;\nlet y = 2;").expect("patch");
         assert!(patched.contains("    let x = 1;\n    let y = 2;\n    // <nascore:body>"));
+    }
+
+    #[test]
+    fn plan_wave2_regressions_digit_leading_quotes_percent_and_trailing_slash() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+        let tricky = r#"100% "Cool" App"#;
+
+        // 1. All Rust blueprints produce non-digit-leading Cargo package names
+        for (bp, cargo_path) in [
+            ("rust.cli", "Cargo.toml"),
+            ("rust.axum-api", "Cargo.toml"),
+            ("rust.tauri-desktop", "src-tauri/Cargo.toml"),
+            ("rust.embedded-no-std", "Cargo.toml"),
+        ] {
+            let files = generator
+                .plan(&GenerationRequest {
+                    blueprint: bp.to_string(),
+                    project_name: "2026-app".to_string(),
+                    output_dir: PathBuf::from("out"),
+                    options: BTreeMap::new(),
+                    features: vec![],
+                    clean_markers: false,
+                })
+                .expect("plan rust digit-leading");
+            assert!(
+                files[cargo_path].contains("name = \"app-2026-app\""),
+                "{bp} should avoid digit-leading Cargo package name"
+            );
+        }
+
+        // 2. Tauri JSON files remain valid JSON with quotes & have underscore-free identifier
+        let tauri_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "rust.tauri-desktop".to_string(),
+                project_name: tricky.to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("plan tauri tricky");
+        let conf: Value =
+            serde_json::from_str(&tauri_files["src-tauri/tauri.conf.json"]).expect("valid json");
+        assert_eq!(conf["productName"], tricky);
+        assert_eq!(conf["identifier"], "com.app100coolapp.app");
+        let cap: Value = serde_json::from_str(&tauri_files["src-tauri/capabilities/default.json"])
+            .expect("valid capabilities json");
+        assert!(cap["description"].as_str().expect("desc").contains(tricky));
+        assert!(tauri_files["index.html"].contains("&quot;Cool&quot;"));
+
+        // 3. Go blueprints strip trailing slashes from module_prefix
+        for bp in ["go.api", "go.cli"] {
+            let mut options = BTreeMap::new();
+            options.insert("module_prefix".to_string(), "github.com/acme/".to_string());
+            let files = generator
+                .plan(&GenerationRequest {
+                    blueprint: bp.to_string(),
+                    project_name: "Inventory API".to_string(),
+                    output_dir: PathBuf::from("out"),
+                    options,
+                    features: vec![],
+                    clean_markers: false,
+                })
+                .expect("plan go trailing slash");
+            assert!(
+                files["go.mod"].contains("module github.com/acme/inventory-api\n"),
+                "{bp} go.mod should not contain double slashes: {}",
+                files["go.mod"]
+            );
+            assert!(!files["go.mod"].contains("//"));
+        }
+
+        // 4. Embedded C escapes project_name safely and uses PRIu32
+        let c_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "embedded.c-cmake".to_string(),
+                project_name: tricky.to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("plan embedded tricky");
+        assert!(c_files["src/main.c"].contains(
+            r#"fprintf(stderr, "failed to initialize %s controller\n", "100% \"Cool\" App");"#
+        ));
+        assert!(c_files["src/hal_host.c"].contains("#include <inttypes.h>"));
+        assert!(c_files["src/hal_host.c"].contains("PRIu32"));
+
+        // 5. Rust embedded gates ARM crates behind target cfg so host cargo test --lib works offline
+        let no_std_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "rust.embedded-no-std".to_string(),
+                project_name: "Sensor Node".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("plan no_std");
+        assert!(no_std_files["Cargo.toml"].contains(
+            r#"[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]"#
+        ));
+    }
+
+    #[test]
+    fn add_features_applies_files_patches_json_merges_packages_and_stays_idempotent() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let project_dir = dir.path().join("Shop");
+
+        let mut options = BTreeMap::new();
+        options.insert("tfm".to_string(), "net10.0".to_string());
+        generator
+            .generate(&GenerationRequest {
+                blueprint: "dotnet.webapi".to_string(),
+                project_name: "Shop".to_string(),
+                output_dir: project_dir.clone(),
+                options,
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("generate base");
+
+        // 1. Add auth.jwt + mod.healthchecks
+        let add_plan = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: project_dir.clone(),
+                features: vec!["auth.jwt".to_string(), "mod.healthchecks".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .expect("add jwt + healthchecks");
+
+        assert!(!add_plan.is_noop());
+        assert_eq!(add_plan.already_installed, Vec::<String>::new());
+        assert_eq!(
+            add_plan.added_features,
+            vec!["auth.jwt", "mod.healthchecks"]
+        );
+        assert!(
+            project_dir
+                .join("src/Shop.Api/Auth/JwtOptions.cs")
+                .is_file()
+        );
+
+        let program = fs::read_to_string(project_dir.join("src/Shop.Api/Program.cs"))
+            .expect("read Program.cs");
+        assert!(program.contains("using Shop.Api.Auth;"));
+        assert!(program.contains("AddJwtBearer"));
+        assert!(program.contains("AddHealthChecks"));
+        assert!(program.contains("MapHealthChecks"));
+
+        let csproj = fs::read_to_string(project_dir.join("src/Shop.Api/Shop.Api.csproj"))
+            .expect("read csproj");
+        assert!(csproj.contains("Microsoft.AspNetCore.Authentication.JwtBearer"));
+        assert!(csproj.contains("Version=\"10.0.0\""));
+
+        let appsettings = fs::read_to_string(project_dir.join("src/Shop.Api/appsettings.json"))
+            .expect("read appsettings");
+        assert!(appsettings.contains("\"Jwt\""));
+        assert!(appsettings.contains("\"Logging\""));
+
+        let manifest = ProjectManifest::load(&project_dir).expect("load manifest");
+        assert_eq!(manifest.features, vec!["auth.jwt", "mod.healthchecks"]);
+
+        // 2. Re-adding auth.jwt is completely idempotent
+        let noop_plan = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: project_dir.clone(),
+                features: vec!["auth.jwt".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .expect("idempotent add");
+        assert!(noop_plan.is_noop());
+        assert_eq!(noop_plan.already_installed, vec!["auth.jwt"]);
+        assert!(noop_plan.file_changes.is_empty());
+
+        let program_after = fs::read_to_string(project_dir.join("src/Shop.Api/Program.cs"))
+            .expect("read Program.cs after noop");
+        assert_eq!(program_after, program);
+
+        // 3. Mixed already-installed + new universal features
+        let mixed_plan = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: project_dir.clone(),
+                features: vec![
+                    "auth.jwt".to_string(),
+                    "sec.codeql".to_string(),
+                    "mod.github-actions".to_string(),
+                    "mod.pre-commit".to_string(),
+                ],
+                clean_markers: false,
+                force: false,
+            })
+            .expect("mixed add");
+        assert_eq!(mixed_plan.already_installed, vec!["auth.jwt"]);
+        assert_eq!(
+            mixed_plan.added_features,
+            vec!["sec.codeql", "mod.github-actions", "mod.pre-commit"]
+        );
+        assert!(project_dir.join(".github/workflows/codeql.yml").is_file());
+        assert!(project_dir.join(".github/workflows/ci.yml").is_file());
+        assert!(project_dir.join(".pre-commit-config.yaml").is_file());
+
+        let manifest_after = ProjectManifest::load(&project_dir).expect("load updated manifest");
+        assert_eq!(
+            manifest_after.features,
+            vec![
+                "auth.jwt",
+                "mod.healthchecks",
+                "sec.codeql",
+                "mod.github-actions",
+                "mod.pre-commit"
+            ]
+        );
+    }
+
+    #[test]
+    fn add_features_validates_conflicts_compatibility_missing_manifest_and_markers() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        // Missing nascore.json
+        let missing_err = generator
+            .plan_add(&AddFeaturesRequest {
+                project_dir: dir.path().to_path_buf(),
+                features: vec!["mod.docker".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(missing_err, GenerationError::ManifestNotFound(_)));
+
+        // Empty feature list
+        let empty_err = generator
+            .plan_add(&AddFeaturesRequest {
+                project_dir: dir.path().to_path_buf(),
+                features: vec!["   ".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(empty_err, GenerationError::NoFeaturesRequested));
+
+        // Conflict with already-installed feature
+        let dotnet_dir = dir.path().join("Shop");
+        generator
+            .generate(&GenerationRequest {
+                blueprint: "dotnet.webapi".to_string(),
+                project_name: "Shop".to_string(),
+                output_dir: dotnet_dir.clone(),
+                options: BTreeMap::from([("tfm".to_string(), "net10.0".to_string())]),
+                features: vec!["auth.jwt".to_string()],
+                clean_markers: false,
+            })
+            .expect("generate dotnet");
+
+        let conflict_err = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: dotnet_dir.clone(),
+                features: vec!["auth.cookie".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(
+            conflict_err,
+            GenerationError::Resolution(ResolutionError::Conflict { .. })
+        ));
+        assert_eq!(
+            ProjectManifest::load(&dotnet_dir)
+                .expect("manifest")
+                .features,
+            vec!["auth.jwt"]
+        );
+
+        // Incompatible feature for blueprint
+        let node_dir = dir.path().join("Billing");
+        generator
+            .generate(&GenerationRequest {
+                blueprint: "node.api".to_string(),
+                project_name: "Billing".to_string(),
+                output_dir: node_dir.clone(),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("generate node");
+
+        let incompat_err = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: node_dir,
+                features: vec!["auth.jwt".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(
+            incompat_err,
+            GenerationError::Resolution(ResolutionError::IncompatibleFeature { .. })
+        ));
+
+        // Missing marker when generated with clean_markers = true
+        let clean_dir = dir.path().join("CleanShop");
+        generator
+            .generate(&GenerationRequest {
+                blueprint: "dotnet.webapi".to_string(),
+                project_name: "CleanShop".to_string(),
+                output_dir: clean_dir.clone(),
+                options: BTreeMap::from([("tfm".to_string(), "net10.0".to_string())]),
+                features: vec![],
+                clean_markers: true,
+            })
+            .expect("generate clean");
+
+        let marker_err = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: clean_dir,
+                features: vec!["auth.jwt".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(marker_err, GenerationError::MarkerNotFound(_)));
+    }
+
+    #[test]
+    fn add_features_expands_transitive_dependencies_and_rolls_back_on_write_error() {
+        let tpl_dir = tempfile::tempdir().expect("tpl dir");
+        fs::write(
+            tpl_dir.path().join("base.txt.sbn"),
+            "base\n# <nascore:slot>\n",
+        )
+        .expect("write base");
+        fs::write(tpl_dir.path().join("dep.txt.sbn"), "from dep\n").expect("write dep");
+        fs::write(tpl_dir.path().join("main.txt.sbn"), "from main\n").expect("write main");
+
+        let mut bp = BlueprintDefinition::minimal("custom.app", "Custom", "custom");
+        bp.files.push(FileTemplate {
+            template: "base.txt.sbn".to_string(),
+            target: "base.txt".to_string(),
+        });
+
+        let mut dep = FeatureDefinition::minimal("feat.dep", "Dep");
+        dep.files.push(FileTemplate {
+            template: "dep.txt.sbn".to_string(),
+            target: "extra/dep.txt".to_string(),
+        });
+
+        let mut main_feat = FeatureDefinition::minimal("feat.main", "Main");
+        main_feat.requires.push("feat.dep".to_string());
+        main_feat.files.push(FileTemplate {
+            template: "main.txt.sbn".to_string(),
+            target: "z_collision/out.txt".to_string(),
+        });
+        main_feat.patches.push(PatchTemplate {
+            file: "base.txt".to_string(),
+            slot: "slot".to_string(),
+            template: "main.txt.sbn".to_string(),
+        });
+
+        let catalog = Catalog::new([bp], [dep, main_feat]).expect("catalog");
+        let generator = ProjectGenerator::with_templates(
+            &catalog,
+            TemplateSource::Directory(tpl_dir.path().to_path_buf()),
+        );
+
+        let proj_root = tempfile::tempdir().expect("proj root");
+        let project_dir = proj_root.path().join("Demo");
+        generator
+            .generate(&GenerationRequest {
+                blueprint: "custom.app".to_string(),
+                project_name: "Demo".to_string(),
+                output_dir: project_dir.clone(),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("generate custom");
+
+        let original_base =
+            fs::read_to_string(project_dir.join("base.txt")).expect("read original base");
+        let original_manifest =
+            fs::read_to_string(project_dir.join("nascore.json")).expect("read original manifest");
+
+        // Create a directory at z_collision/out.txt so fs::write fails on the last file
+        // AFTER base.txt (Modified) and extra/dep.txt (Created) have already been written!
+        fs::create_dir_all(project_dir.join("z_collision/out.txt")).expect("create colliding dir");
+
+        let err = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: project_dir.clone(),
+                features: vec!["feat.main".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(err, GenerationError::Io { .. }));
+
+        // Verify full rollback: base.txt and nascore.json restored, extra/dep.txt & extra/ removed
+        assert_eq!(
+            fs::read_to_string(project_dir.join("base.txt")).expect("restored base"),
+            original_base
+        );
+        assert_eq!(
+            fs::read_to_string(project_dir.join("nascore.json")).expect("restored manifest"),
+            original_manifest
+        );
+        assert!(!project_dir.join("extra/dep.txt").exists());
+        assert!(!project_dir.join("extra").exists());
+
+        // Remove the collision and verify transitive add now succeeds
+        fs::remove_dir_all(project_dir.join("z_collision")).expect("remove collision");
+        let plan = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: project_dir.clone(),
+                features: vec!["feat.main".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .expect("transitive add");
+        assert_eq!(plan.added_features, vec!["feat.dep", "feat.main"]);
+        assert!(project_dir.join("extra/dep.txt").is_file());
+        assert!(project_dir.join("z_collision/out.txt").is_file());
+        assert_eq!(
+            ProjectManifest::load(&project_dir)
+                .expect("manifest")
+                .features,
+            vec!["feat.dep", "feat.main"]
+        );
+    }
+
+    #[test]
+    fn plan_wave3_blueprints_and_universal_features_render_valid_outputs() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+
+        // 1. Helm chart preserves Go template syntax while interpolating chart slug
+        let helm_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "k8s.helm-chart".to_string(),
+                project_name: "Orders Service".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.github-actions".to_string()],
+                clean_markers: false,
+            })
+            .expect("helm plan");
+        assert!(helm_files["Chart.yaml"].contains("name: orders-service"));
+        assert!(
+            helm_files["templates/_helpers.tpl"].contains("{{- define \"orders-service.name\" -}}")
+        );
+        assert!(helm_files["templates/deployment.yaml"].contains("{{ .Values.replicaCount }}"));
+        assert!(helm_files[".github/workflows/ci.yml"].contains("helm lint ."));
+
+        // 2. CodeQL & GitHub Actions preserve ${{ ... }} GitHub expressions
+        let sec_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "security.python-scanner".to_string(),
+                project_name: "Audit Guard".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![
+                    "sec.codeql".to_string(),
+                    "mod.github-actions".to_string(),
+                    "mod.pre-commit".to_string(),
+                ],
+                clean_markers: false,
+            })
+            .expect("security plan");
+        assert!(sec_files[".github/workflows/codeql.yml"].contains("${{ matrix.language }}"));
+        assert!(sec_files[".github/workflows/codeql.yml"].contains("language: python"));
+        assert!(sec_files[".github/workflows/ci.yml"].contains("bandit -c pyproject.toml -r src"));
+        assert!(sec_files[".pre-commit-config.yaml"].contains("bandit"));
+        assert!(sec_files[".pre-commit-config.yaml"].contains("pass_filenames: false"));
+        assert!(sec_files[".pre-commit-config.yaml"].contains("bandit[toml]"));
+
+        // 3. k8s pre-commit excludes Helm templates from raw YAML parser
+        let k8s_precommit = generator
+            .plan(&GenerationRequest {
+                blueprint: "k8s.helm-chart".to_string(),
+                project_name: "Orders Service".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.pre-commit".to_string()],
+                clean_markers: false,
+            })
+            .expect("k8s pre-commit");
+        assert!(k8s_precommit[".pre-commit-config.yaml"].contains("exclude: ^templates/"));
+
+        // 4. Rust blueprint-specific CI & pre-commit commands
+        let tauri_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "rust.tauri-desktop".to_string(),
+                project_name: "DeskApp".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec![
+                    "mod.github-actions".to_string(),
+                    "mod.pre-commit".to_string(),
+                ],
+                clean_markers: false,
+            })
+            .expect("tauri ci");
+        assert!(
+            tauri_files[".github/workflows/ci.yml"]
+                .contains("--manifest-path src-tauri/Cargo.toml")
+        );
+        assert!(
+            tauri_files[".pre-commit-config.yaml"].contains("--manifest-path src-tauri/Cargo.toml")
+        );
+
+        let embedded_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "rust.embedded-no-std".to_string(),
+                project_name: "SensorNode".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.github-actions".to_string()],
+                clean_markers: false,
+            })
+            .expect("embedded ci");
+        assert!(
+            embedded_files[".github/workflows/ci.yml"]
+                .contains("cargo clippy --lib -- -D warnings")
+        );
+        assert!(embedded_files[".github/workflows/ci.yml"].contains("cargo test --lib"));
+
+        let rust_cli_files = generator
+            .plan(&GenerationRequest {
+                blueprint: "rust.cli".to_string(),
+                project_name: "MyTool".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.github-actions".to_string()],
+                clean_markers: false,
+            })
+            .expect("rust cli ci");
+        assert!(
+            rust_cli_files[".github/workflows/ci.yml"].contains("run: cargo test\n")
+                || rust_cli_files[".github/workflows/ci.yml"].ends_with("run: cargo test")
+        );
+        assert!(!rust_cli_files[".github/workflows/ci.yml"].contains("cargo test --lib"));
+    }
+
+    #[test]
+    fn add_features_protects_existing_files_and_excludes_mod_docker_on_microservices() {
+        let catalog = Catalog::load_default().expect("catalog");
+        let generator = ProjectGenerator::new(&catalog);
+        let dir = tempfile::tempdir().expect("tempdir");
+
+        // 1. mod.docker is incompatible with microservices.compose (prevents clobbering docker-compose.yml)
+        let new_err = generator
+            .plan(&GenerationRequest {
+                blueprint: "microservices.compose".to_string(),
+                project_name: "Mesh".to_string(),
+                output_dir: PathBuf::from("out"),
+                options: BTreeMap::new(),
+                features: vec!["mod.docker".to_string()],
+                clean_markers: false,
+            })
+            .unwrap_err();
+        assert!(matches!(
+            new_err,
+            GenerationError::Resolution(ResolutionError::IncompatibleFeature { .. })
+        ));
+
+        let mesh_dir = dir.path().join("Mesh");
+        generator
+            .generate(&GenerationRequest {
+                blueprint: "microservices.compose".to_string(),
+                project_name: "Mesh".to_string(),
+                output_dir: mesh_dir.clone(),
+                options: BTreeMap::new(),
+                features: vec![],
+                clean_markers: false,
+            })
+            .expect("generate microservices");
+
+        let add_err = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: mesh_dir.clone(),
+                features: vec!["mod.docker".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(
+            add_err,
+            GenerationError::Resolution(ResolutionError::IncompatibleFeature { .. })
+        ));
+
+        // 2. Existing user file on disk is protected unless force = true
+        let custom_ci = mesh_dir.join(".github/workflows/ci.yml");
+        fs::create_dir_all(custom_ci.parent().expect("parent")).expect("mkdir");
+        fs::write(&custom_ci, "# custom user workflow\n").expect("write custom ci");
+
+        let exists_err = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: mesh_dir.clone(),
+                features: vec!["mod.github-actions".to_string()],
+                clean_markers: false,
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(exists_err, GenerationError::FileAlreadyExists(_)));
+        assert_eq!(
+            fs::read_to_string(&custom_ci).expect("read preserved ci"),
+            "# custom user workflow\n"
+        );
+
+        let forced_plan = generator
+            .add_features(&AddFeaturesRequest {
+                project_dir: mesh_dir.clone(),
+                features: vec!["mod.github-actions".to_string()],
+                clean_markers: false,
+                force: true,
+            })
+            .expect("forced add");
+        assert_eq!(forced_plan.added_features, vec!["mod.github-actions"]);
+        assert!(
+            fs::read_to_string(&custom_ci)
+                .expect("read overwritten ci")
+                .contains("docker compose config --quiet")
+        );
     }
 }

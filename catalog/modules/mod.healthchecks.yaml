@@ -26,10 +26,10 @@ alternatives: []
 packages: []
 files: []
 patches:
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: services
     template: features/mod.healthchecks/services.sbn
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: endpoints
     template: features/mod.healthchecks/endpoints.sbn
 jsonMerges: []

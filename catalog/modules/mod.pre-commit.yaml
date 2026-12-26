@@ -1,0 +1,41 @@
+kind: feature
+id: mod.pre-commit
+category: modules
+displayName: Pre-commit Hooks
+tier: core
+lastReviewed: "2026-12-26"
+blueprints: []
+stacks: []
+summary:
+  tr: "Dosya hijyeni, gizli anahtar tespiti ve stack'e özel biçimlendirme/lint kontrolleri için .pre-commit-config.yaml ekler."
+  en: "Adds a .pre-commit-config.yaml with baseline repository hygiene, secret detection, and stack-aware hooks."
+whenToUse:
+  en:
+    - "Catching formatting, YAML/JSON syntax, and accidental private key commits locally"
+    - "Keeping commit hygiene consistent across contributors"
+  tr:
+    - "Biçimlendirme, YAML/JSON sözdizimi ve yanlışlıkla gizli anahtar commit'lerini lokalde yakalamak"
+    - "Ekip genelinde tutarlı commit hijyeni sağlamak"
+pros:
+  en:
+    - "Universal feature compatible with every blueprint"
+    - "Prevents common issues before CI runs"
+  tr:
+    - "Tüm blueprint'lerle uyumlu evrensel özellik"
+    - "Yaygın hataları CI çalışmadan önce engeller"
+cons:
+  en:
+    - "Requires pre-commit installed locally (`pipx install pre-commit`)"
+  tr:
+    - "Lokal makinede `pre-commit` kurulumu gerektirir"
+requires: []
+conflicts: []
+suggests:
+  - mod.github-actions
+alternatives: []
+packages: []
+files:
+  - template: features/mod.pre-commit/pre-commit-config.yaml.sbn
+    target: .pre-commit-config.yaml
+patches: []
+jsonMerges: []

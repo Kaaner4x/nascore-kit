@@ -1,0 +1,57 @@
+"""Directory scanner that evaluates static audit rules against text files."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
+
+from {{ project_snake }}.rules import DEFAULT_RULES, AuditRule, Finding
+
+SKIPPED_DIRS: frozenset[str] = frozenset(
+    {".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", ".ruff_cache"}
+)
+MAX_FILE_BYTES = 1_048_576
+
+
+def scan_path(root: Path, rules: Sequence[AuditRule] = DEFAULT_RULES) -> list[Finding]:
+    """Recursively scan files under `root` and return sorted findings."""
+    findings: list[Finding] = []
+    targets = [root] if root.is_file() else sorted(_iter_files(root))
+
+    for file_path in targets:
+        try:
+            if file_path.stat().st_size > MAX_FILE_BYTES:
+                continue
+            text = file_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+
+        rel_display = (
+            file_path.relative_to(root).as_posix() if root.is_dir() else file_path.name
+        )
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            for rule in rules:
+                if rule.pattern.search(line):
+                    findings.append(
+                        Finding(
+                            rule_id=rule.rule_id,
+                            severity=rule.severity,
+                            file=rel_display,
+                            line=line_no,
+                            message=rule.message,
+                        )
+                    )
+
+    findings.sort(key=lambda item: (item.file, item.line, item.rule_id))
+    return findings
+
+
+def _iter_files(root: Path) -> list[Path]:
+    result: list[Path] = []
+    for entry in root.iterdir():
+        if entry.is_dir():
+            if entry.name not in SKIPPED_DIRS:
+                result.extend(_iter_files(entry))
+        elif entry.is_file():
+            result.append(entry)
+    return result

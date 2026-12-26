@@ -1,0 +1,7 @@
+kind: stack
+id: embedded
+displayName: C / Embedded
+order: 60
+summary:
+  en: "Portable C11 embedded firmware projects with CMake, HAL abstraction, and host unit tests."
+  tr: "CMake, HAL soyutlaması ve host birim testleriyle taşınabilir C11 gömülü sistem projeleri."

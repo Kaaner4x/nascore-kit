@@ -1,0 +1,18 @@
+# {{ project_name }}
+
+Static Next.js (SSG) site generated with **NascoreKit** (`nextjs.static-site`).
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+## Static Export
+
+```bash
+npm run build
+```
+
+Static HTML/CSS/JS output is generated in the `out/` directory and can be deployed to any static host or CDN.

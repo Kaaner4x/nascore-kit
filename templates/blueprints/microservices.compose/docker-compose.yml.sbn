@@ -1,0 +1,59 @@
+services:
+  gateway:
+    build:
+      context: ./services/gateway
+    container_name: {{ project_slug }}-gateway
+    ports:
+      - "${GATEWAY_PORT:-{{ gateway_port }}}:80"
+    depends_on:
+      users-service:
+        condition: service_healthy
+      orders-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - {{ project_slug }}-net
+    restart: unless-stopped
+
+  users-service:
+    build:
+      context: ./services/users
+    container_name: {{ project_slug }}-users
+    environment:
+      PORT: "3001"
+      SERVICE_NAME: "users-service"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - {{ project_slug }}-net
+    restart: unless-stopped
+
+  orders-service:
+    build:
+      context: ./services/orders
+    container_name: {{ project_slug }}-orders
+    environment:
+      PORT: "3002"
+      SERVICE_NAME: "orders-service"
+      USERS_SERVICE_URL: "http://users-service:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - {{ project_slug }}-net
+    restart: unless-stopped
+
+  # <nascore:services>
+
+networks:
+  {{ project_slug }}-net:
+    driver: bridge

@@ -1,0 +1,187 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Build & Test ({{ project_slug }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+{%- if stack == "dotnet" %}
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "{{ (options.tfm | default('net10.0')) | replace('net', '') }}.x"
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test --no-build --configuration Release
+{%- elif stack == "nextjs" or stack == "node" %}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "{{ options.node_version | default('22') }}"
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Build & Test
+        run: npm run build --if-present && npm test --if-present
+{%- elif stack == "rust" %}
+{%- if blueprint == "rust.tauri-desktop" %}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Build frontend
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Lint with Clippy
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+{%- elif blueprint == "rust.embedded-no-std" %}
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Lint library with Clippy
+        run: cargo clippy --lib -- -D warnings
+
+      - name: Run host unit tests
+        run: cargo test --lib
+{%- else %}
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Lint with Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run tests
+        run: cargo test
+{%- endif %}
+{%- elif stack == "go" %}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "{{ options.go_version | default('1.24') }}"
+
+      - name: Vet & Test
+        run: |
+          go vet ./...
+          go test -race ./...
+{%- elif stack == "python" or stack == "security" %}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "{{ options.python_version | default('3.12') }}"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: ruff check .
+{%- if stack == "security" %}
+
+      - name: Bandit security check
+        run: bandit -c pyproject.toml -r src
+{%- endif %}
+
+      - name: Test
+        run: pytest
+{%- elif stack == "embedded" %}
+
+      - name: Configure & Build CMake
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
+{%- elif stack == "terraform" %}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "{{ options.terraform_version | default('1.10') }}.0"
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - name: Validate & Test
+        run: |
+          if [ -f main.tf ]; then
+            terraform init -backend=false
+            terraform validate
+            if [ -d tests ]; then
+              terraform test
+            fi
+          else
+            for env_dir in environments/*; do
+              (cd "$env_dir" && terraform init -backend=false && terraform validate)
+            done
+          fi
+{%- elif stack == "k8s" %}
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint & Template Helm chart
+        run: |
+          helm lint .
+          helm template {{ project_slug }} . > /dev/null
+{%- elif stack == "microservices" %}
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build service images
+        run: docker compose build
+{%- else %}
+
+      - name: Verify repository
+        run: echo "CI ready for {{ project_slug }}"
+{%- endif %}

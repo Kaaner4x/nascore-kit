@@ -1,0 +1,102 @@
+use crate::board::{DelayMs, OutputPin, STATUS_LED_BLINK_MS};
+
+/// Hardware-independent firmware state machine suitable for both `#![no_std]`
+/// targets and host-side unit tests.
+pub struct BlinkController<P, D> {
+    led: P,
+    delay: D,
+    interval_ms: u32,
+    led_on: bool,
+    ticks: u32,
+}
+
+impl<P: OutputPin, D: DelayMs> BlinkController<P, D> {
+    pub const fn new(led: P, delay: D) -> Self {
+        Self {
+            led,
+            delay,
+            interval_ms: STATUS_LED_BLINK_MS,
+            led_on: false,
+            ticks: 0,
+        }
+    }
+
+    pub fn tick(&mut self) -> Result<(), P::Error> {
+        self.led_on = !self.led_on;
+        if self.led_on {
+            self.led.set_high()?;
+        } else {
+            self.led.set_low()?;
+        }
+        self.delay.delay_ms(self.interval_ms);
+        self.ticks = self.ticks.wrapping_add(1);
+        Ok(())
+    }
+
+    #[must_use]
+    pub const fn is_led_on(&self) -> bool {
+        self.led_on
+    }
+
+    #[must_use]
+    pub const fn ticks(&self) -> u32 {
+        self.ticks
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BlinkController;
+    use crate::board::{DelayMs, OutputPin, STATUS_LED_BLINK_MS};
+
+    struct MockPin {
+        high: bool,
+        transitions: u32,
+    }
+
+    impl OutputPin for MockPin {
+        type Error = ();
+
+        fn set_high(&mut self) -> Result<(), Self::Error> {
+            self.high = true;
+            self.transitions += 1;
+            Ok(())
+        }
+
+        fn set_low(&mut self) -> Result<(), Self::Error> {
+            self.high = false;
+            self.transitions += 1;
+            Ok(())
+        }
+    }
+
+    struct MockDelay {
+        total_ms: u32,
+    }
+
+    impl DelayMs for MockDelay {
+        fn delay_ms(&mut self, ms: u32) {
+            self.total_ms += ms;
+        }
+    }
+
+    #[test]
+    fn toggles_led_and_advances_ticks() {
+        let pin = MockPin {
+            high: false,
+            transitions: 0,
+        };
+        let delay = MockDelay { total_ms: 0 };
+        let mut controller = BlinkController::new(pin, delay);
+
+        controller.tick().expect("first tick");
+        assert!(controller.is_led_on());
+        assert_eq!(controller.ticks(), 1);
+
+        controller.tick().expect("second tick");
+        assert!(!controller.is_led_on());
+        assert_eq!(controller.ticks(), 2);
+        assert_eq!(controller.delay.total_ms, STATUS_LED_BLINK_MS * 2);
+        assert_eq!(controller.led.transitions, 2);
+    }
+}

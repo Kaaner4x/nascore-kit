@@ -1,0 +1,7 @@
+kind: stack
+id: python
+displayName: Python
+order: 70
+summary:
+  en: "Modern Python FastAPI backend services and CLI tools with pyproject.toml and pytest."
+  tr: "pyproject.toml ve pytest ile modern Python FastAPI servisleri ve CLI araçları."

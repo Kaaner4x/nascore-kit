@@ -1,0 +1,295 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .gitignore ===
+build/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.elf
+*.bin
+*.hex
+*.map
+compile_commands.json
+
+=== FILE: CMakeLists.txt ===
+cmake_minimum_required(VERSION 3.20)
+project(motor_controller VERSION 0.1.0 LANGUAGES C)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+add_library(motor_controller_core STATIC
+    src/controller.c
+)
+
+target_include_directories(motor_controller_core
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+if(MSVC)
+    target_compile_options(motor_controller_core PRIVATE /W4 /WX)
+else()
+    target_compile_options(motor_controller_core PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+add_executable(motor-controller
+    src/main.c
+    src/hal_host.c
+)
+
+target_link_libraries(motor-controller PRIVATE motor_controller_core)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(motor_controller_tests
+        tests/test_controller.c
+    )
+    target_link_libraries(motor_controller_tests PRIVATE motor_controller_core)
+    add_test(NAME controller_unit_tests COMMAND motor_controller_tests)
+endif()
+
+=== FILE: README.md ===
+# Motor Controller
+
+Portable C11 embedded firmware project built with CMake, a hardware abstraction layer (`include/motor_controller/hal.h`), and host-runnable CTest unit tests.
+
+## Build & Test
+
+```bash
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## Architecture
+
+- `include/motor_controller/hal.h` — Hardware abstraction interface (`hal_gpio_ops_t`)
+- `include/motor_controller/controller.h` & `src/controller.c` — Hardware-independent firmware logic
+- `src/hal_host.c` — Host simulation HAL (replace with MCU HAL such as STM32/ESP-IDF/Zephyr for target hardware)
+- `tests/test_controller.c` — Unit tests using a mock HAL
+
+=== FILE: include/motor_controller/controller.h ===
+#ifndef MOTOR_CONTROLLER_CONTROLLER_H
+#define MOTOR_CONTROLLER_CONTROLLER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "motor_controller/hal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const hal_gpio_ops_t *hal;
+    uint32_t led_pin;
+    uint32_t blink_ms;
+    bool led_on;
+    uint32_t ticks;
+} app_controller_t;
+
+bool app_controller_init(
+    app_controller_t *ctrl,
+    const hal_gpio_ops_t *hal,
+    uint32_t led_pin,
+    uint32_t blink_ms
+);
+
+bool app_controller_tick(app_controller_t *ctrl);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* MOTOR_CONTROLLER_CONTROLLER_H */
+
+=== FILE: include/motor_controller/hal.h ===
+#ifndef MOTOR_CONTROLLER_HAL_H
+#define MOTOR_CONTROLLER_HAL_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    HAL_PIN_LOW = 0,
+    HAL_PIN_HIGH = 1
+} hal_pin_state_t;
+
+typedef struct {
+    void *ctx;
+    void (*write_pin)(void *ctx, uint32_t pin, hal_pin_state_t state);
+    void (*delay_ms)(void *ctx, uint32_t ms);
+} hal_gpio_ops_t;
+
+const hal_gpio_ops_t *hal_host_ops(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* MOTOR_CONTROLLER_HAL_H */
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "embedded.c-cmake",
+  "projectName": "Motor Controller",
+  "options": {
+    "c_standard": "11"
+  },
+  "features": []
+}
+
+=== FILE: src/controller.c ===
+#include "motor_controller/controller.h"
+
+#include <stddef.h>
+
+bool app_controller_init(
+    app_controller_t *ctrl,
+    const hal_gpio_ops_t *hal,
+    uint32_t led_pin,
+    uint32_t blink_ms
+) {
+    if (ctrl == NULL || hal == NULL || hal->write_pin == NULL || hal->delay_ms == NULL) {
+        return false;
+    }
+
+    ctrl->hal = hal;
+    ctrl->led_pin = led_pin;
+    ctrl->blink_ms = blink_ms;
+    ctrl->led_on = false;
+    ctrl->ticks = 0U;
+
+    ctrl->hal->write_pin(ctrl->hal->ctx, ctrl->led_pin, HAL_PIN_LOW);
+    return true;
+}
+
+bool app_controller_tick(app_controller_t *ctrl) {
+    if (ctrl == NULL || ctrl->hal == NULL) {
+        return false;
+    }
+
+    ctrl->led_on = !ctrl->led_on;
+    ctrl->hal->write_pin(
+        ctrl->hal->ctx,
+        ctrl->led_pin,
+        ctrl->led_on ? HAL_PIN_HIGH : HAL_PIN_LOW
+    );
+    ctrl->hal->delay_ms(ctrl->hal->ctx, ctrl->blink_ms);
+    ctrl->ticks += 1U;
+    return true;
+}
+
+=== FILE: src/hal_host.c ===
+#include "motor_controller/hal.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+
+static void host_write_pin(void *ctx, uint32_t pin, hal_pin_state_t state) {
+    (void)ctx;
+    printf("[HAL] pin=%" PRIu32 " state=%s\n", pin, state == HAL_PIN_HIGH ? "HIGH" : "LOW");
+}
+
+static void host_delay_ms(void *ctx, uint32_t ms) {
+    (void)ctx;
+    printf("[HAL] delay=%" PRIu32 "ms\n", ms);
+}
+
+static const hal_gpio_ops_t HOST_OPS = {
+    .ctx = NULL,
+    .write_pin = host_write_pin,
+    .delay_ms = host_delay_ms,
+};
+
+const hal_gpio_ops_t *hal_host_ops(void) {
+    return &HOST_OPS;
+}
+
+=== FILE: src/main.c ===
+#include "motor_controller/controller.h"
+#include "motor_controller/hal.h"
+
+#include <stdio.h>
+
+int main(void) {
+    app_controller_t ctrl;
+    if (!app_controller_init(&ctrl, hal_host_ops(), 13U, 500U)) {
+        fprintf(stderr, "failed to initialize %s controller\n", "Motor Controller");
+        return 1;
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        (void)app_controller_tick(&ctrl);
+    }
+
+    return 0;
+}
+
+=== FILE: tests/test_controller.c ===
+#include "motor_controller/controller.h"
+
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint32_t last_pin;
+    hal_pin_state_t last_state;
+    uint32_t write_calls;
+    uint32_t total_delay_ms;
+} mock_hal_state_t;
+
+static void mock_write_pin(void *ctx, uint32_t pin, hal_pin_state_t state) {
+    mock_hal_state_t *mock = (mock_hal_state_t *)ctx;
+    mock->last_pin = pin;
+    mock->last_state = state;
+    mock->write_calls += 1U;
+}
+
+static void mock_delay_ms(void *ctx, uint32_t ms) {
+    mock_hal_state_t *mock = (mock_hal_state_t *)ctx;
+    mock->total_delay_ms += ms;
+}
+
+int main(void) {
+    mock_hal_state_t mock = {0};
+    hal_gpio_ops_t ops = {
+        .ctx = &mock,
+        .write_pin = mock_write_pin,
+        .delay_ms = mock_delay_ms,
+    };
+
+    app_controller_t ctrl;
+    assert(!app_controller_init(NULL, &ops, 13U, 250U));
+    assert(!app_controller_init(&ctrl, NULL, 13U, 250U));
+
+    assert(app_controller_init(&ctrl, &ops, 13U, 250U));
+    assert(mock.last_pin == 13U);
+    assert(mock.last_state == HAL_PIN_LOW);
+    assert(mock.write_calls == 1U);
+
+    assert(app_controller_tick(&ctrl));
+    assert(ctrl.led_on);
+    assert(ctrl.ticks == 1U);
+    assert(mock.last_state == HAL_PIN_HIGH);
+    assert(mock.total_delay_ms == 250U);
+
+    assert(app_controller_tick(&ctrl));
+    assert(!ctrl.led_on);
+    assert(ctrl.ticks == 2U);
+    assert(mock.last_state == HAL_PIN_LOW);
+    assert(mock.total_delay_ms == 500U);
+
+    return 0;
+}

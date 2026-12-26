@@ -1,0 +1,19 @@
+# {{ project_name }}
+
+ASP.NET Core Minimal Web API solution generated with **NascoreKit** (`dotnet.webapi`, `{{ tfm }}`).
+
+## Project Structure
+
+- `{{ project_pascal }}.sln` — Solution file
+- `Directory.Build.props` — Shared MSBuild defaults
+- `src/{{ project_pascal }}.Api/` — Web API host, endpoints, configuration, and `.http` requests
+- `tests/{{ project_pascal }}.Api.Tests/` — xUnit test project
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project src/{{ project_pascal }}.Api
+```

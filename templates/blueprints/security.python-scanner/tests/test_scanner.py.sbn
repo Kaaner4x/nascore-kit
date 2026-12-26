@@ -1,0 +1,37 @@
+"""Unit tests for the {{ project_name }} security scanner."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from {{ project_snake }}.cli import main
+from {{ project_snake }}.scanner import scan_path
+
+
+def test_scan_detects_findings_and_fails_on_high(tmp_path: Path, capsys) -> None:
+    sample = tmp_path / "app.py"
+    sample.write_text(
+        'API_KEY = "super-secret-value-1234"\n'
+        'ENDPOINT = "http://api.example.com/v1"\n'
+        "DEBUG = True\n",
+        encoding="utf-8",
+    )
+
+    findings = scan_path(tmp_path)
+    rule_ids = [item.rule_id for item in findings]
+    assert rule_ids == ["SEC001", "SEC002", "SEC003"]
+
+    exit_code = main(["scan", str(tmp_path), "--format", "json", "--fail-on", "high"])
+    assert exit_code == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["count"] == 3
+
+
+def test_scan_clean_directory_returns_zero(tmp_path: Path, capsys) -> None:
+    sample = tmp_path / "clean.py"
+    sample.write_text('ENDPOINT = "https://api.example.com/v1"\n', encoding="utf-8")
+
+    exit_code = main(["scan", str(tmp_path), "--format", "text", "--fail-on", "low"])
+    assert exit_code == 0
+    assert "No security findings detected." in capsys.readouterr().out

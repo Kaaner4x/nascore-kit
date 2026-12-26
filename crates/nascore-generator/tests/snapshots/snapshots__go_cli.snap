@@ -1,0 +1,196 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .gitignore ===
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.txt
+
+=== FILE: README.md ===
+# ops-tool
+
+Command-line tool written in Go 1.24.
+
+## Usage
+
+```bash
+go run ./cmd/ops-tool greet -name World
+go run ./cmd/ops-tool greet -name World -upper
+go run ./cmd/ops-tool version
+```
+
+## Testing
+
+```bash
+go test ./...
+```
+
+=== FILE: cmd/ops-tool/main.go ===
+package main
+
+import (
+	"os"
+
+	"github.com/acme/ops-tool/internal/cli"
+)
+
+func main() {
+	os.Exit(cli.Run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+=== FILE: go.mod ===
+module github.com/acme/ops-tool
+
+go 1.24
+
+=== FILE: internal/cli/cli.go ===
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+)
+
+const (
+	AppName    = "ops-tool"
+	AppVersion = "0.1.0"
+)
+
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		printUsage(stdout)
+		return 0
+	}
+
+	switch args[0] {
+	case "greet":
+		return runGreet(args[1:], stdout, stderr)
+	case "version":
+		_, _ = fmt.Fprintf(stdout, "ops-tool v%s\n", AppVersion)
+		return 0
+	case "help", "-h", "--help":
+		printUsage(stdout)
+		return 0
+	default:
+		_, _ = fmt.Fprintf(stderr, "unknown command: %s\n", args[0])
+		printUsage(stderr)
+		return 2
+	}
+}
+
+func runGreet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("greet", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	name := fs.String("name", "World", "target name to greet")
+	upper := fs.Bool("upper", false, "output greeting in uppercase")
+
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	target := strings.TrimSpace(*name)
+	if target == "" {
+		target = "World"
+	}
+
+	message := fmt.Sprintf("Hello, %s from %s!", target, AppName)
+	if *upper {
+		message = strings.ToUpper(message)
+	}
+
+	_, _ = fmt.Fprintln(stdout, message)
+	return 0
+}
+
+func printUsage(w io.Writer) {
+	_, _ = fmt.Fprintf(w, "%s CLI\n", AppName)
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Usage:")
+	_, _ = fmt.Fprintln(w, "  ops-tool <command> [flags]")
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Commands:")
+	_, _ = fmt.Fprintln(w, "  greet    Print a greeting message")
+	_, _ = fmt.Fprintln(w, "  version  Print CLI version")
+	_, _ = fmt.Fprintln(w, "  help     Show this help message")
+}
+
+=== FILE: internal/cli/cli_test.go ===
+package cli_test
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/acme/ops-tool/internal/cli"
+)
+
+func TestRunCommands(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStdout string
+		wantStderr string
+	}{
+		{
+			name:       "greet default",
+			args:       []string{"greet"},
+			wantCode:   0,
+			wantStdout: "Hello, World from " + cli.AppName + "!",
+		},
+		{
+			name:       "greet custom uppercase",
+			args:       []string{"greet", "-name", "Go", "-upper"},
+			wantCode:   0,
+			wantStdout: strings.ToUpper("Hello, Go from " + cli.AppName + "!"),
+		},
+		{
+			name:       "version",
+			args:       []string{"version"},
+			wantCode:   0,
+			wantStdout: "ops-tool v0.1.0",
+		},
+		{
+			name:       "unknown command",
+			args:       []string{"invalid"},
+			wantCode:   2,
+			wantStderr: "unknown command: invalid",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := cli.Run(tc.args, &stdout, &stderr)
+			if code != tc.wantCode {
+				t.Fatalf("expected exit code %d, got %d", tc.wantCode, code)
+			}
+			if tc.wantStdout != "" && !strings.Contains(stdout.String(), tc.wantStdout) {
+				t.Fatalf("expected stdout to contain %q, got %q", tc.wantStdout, stdout.String())
+			}
+			if tc.wantStderr != "" && !strings.Contains(stderr.String(), tc.wantStderr) {
+				t.Fatalf("expected stderr to contain %q, got %q", tc.wantStderr, stderr.String())
+			}
+		})
+	}
+}
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "go.cli",
+  "projectName": "ops-tool",
+  "options": {
+    "go_version": "1.24",
+    "module_prefix": "github.com/acme"
+  },
+  "features": []
+}

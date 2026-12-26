@@ -99,3 +99,244 @@ fn snapshot_dotnet_webapi_with_docker() {
     );
     insta::assert_snapshot!("dotnet_webapi_with_docker", output);
 }
+
+#[test]
+fn snapshot_dotnet_console() {
+    let output = render_scenario(
+        "dotnet.console",
+        "example-cli",
+        &[("tfm", "net10.0")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("dotnet_console", output);
+}
+
+#[test]
+fn snapshot_dotnet_desktop() {
+    let output = render_scenario(
+        "dotnet.desktop",
+        "My Desk App",
+        &[("tfm", "net10.0")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("dotnet_desktop", output);
+}
+
+#[test]
+fn snapshot_dotnet_maui() {
+    let output = render_scenario(
+        "dotnet.maui",
+        "Field Tracker",
+        &[("tfm", "net10.0")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("dotnet_maui", output);
+}
+
+#[test]
+fn snapshot_nextjs_app_router() {
+    let output = render_scenario(
+        "nextjs.app-router",
+        "My Web App",
+        &[("node_version", "22"), ("port", "3000")],
+        &["mod.docker"],
+        false,
+    );
+    insta::assert_snapshot!("nextjs_app_router", output);
+}
+
+#[test]
+fn snapshot_nextjs_static_site() {
+    let output = render_scenario(
+        "nextjs.static-site",
+        "example-docs",
+        &[("node_version", "22"), ("port", "3000")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("nextjs_static_site", output);
+}
+
+#[test]
+fn snapshot_rust_cli() {
+    let output = render_scenario(
+        "rust.cli",
+        "example-cli",
+        &[("rust_edition", "2024")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("rust_cli", output);
+}
+
+#[test]
+fn snapshot_rust_axum_api() {
+    let output = render_scenario(
+        "rust.axum-api",
+        "Order Service",
+        &[("rust_edition", "2024"), ("port", "8080")],
+        &["mod.docker"],
+        false,
+    );
+    insta::assert_snapshot!("rust_axum_api", output);
+}
+
+#[test]
+fn snapshot_rust_tauri_desktop() {
+    let output = render_scenario(
+        "rust.tauri-desktop",
+        "Desk Notes",
+        &[("rust_edition", "2024"), ("port", "1420")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("rust_tauri_desktop", output);
+}
+
+#[test]
+fn snapshot_rust_embedded_no_std() {
+    let output = render_scenario(
+        "rust.embedded-no-std",
+        "Sensor Node",
+        &[
+            ("target_triple", "thumbv7em-none-eabihf"),
+            ("rust_edition", "2024"),
+        ],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("rust_embedded_no_std", output);
+}
+
+#[test]
+fn snapshot_go_api() {
+    let output = render_scenario(
+        "go.api",
+        "Inventory API",
+        &[
+            ("go_version", "1.24"),
+            ("port", "8080"),
+            ("module_prefix", "github.com/acme"),
+        ],
+        &["mod.docker"],
+        false,
+    );
+    insta::assert_snapshot!("go_api", output);
+}
+
+#[test]
+fn snapshot_go_cli() {
+    let output = render_scenario(
+        "go.cli",
+        "ops-tool",
+        &[("go_version", "1.24"), ("module_prefix", "github.com/acme")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("go_cli", output);
+}
+
+#[test]
+fn snapshot_embedded_c_cmake() {
+    let output = render_scenario(
+        "embedded.c-cmake",
+        "Motor Controller",
+        &[("c_standard", "11")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("embedded_c_cmake", output);
+}
+
+#[test]
+fn snapshot_python_fastapi() {
+    let output = render_scenario(
+        "python.fastapi",
+        "Analytics API",
+        &[("python_version", "3.12"), ("port", "8000")],
+        &["mod.docker"],
+        true,
+    );
+    insta::assert_snapshot!("python_fastapi", output);
+}
+
+#[test]
+fn snapshot_python_cli() {
+    let output = render_scenario(
+        "python.cli",
+        "data-tool",
+        &[("python_version", "3.12")],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("python_cli", output);
+}
+
+#[test]
+fn snapshot_terraform_aws_module() {
+    let output = render_scenario(
+        "terraform.aws-module",
+        "Artifacts Store",
+        &[
+            ("terraform_version", "1.10"),
+            ("aws_region", "eu-central-1"),
+        ],
+        &["mod.github-actions", "mod.pre-commit"],
+        false,
+    );
+    insta::assert_snapshot!("terraform_aws_module", output);
+}
+
+#[test]
+fn snapshot_terraform_multi_env() {
+    let output = render_scenario(
+        "terraform.multi-env",
+        "Core Infra",
+        &[
+            ("terraform_version", "1.10"),
+            ("aws_region", "eu-central-1"),
+        ],
+        &[],
+        false,
+    );
+    insta::assert_snapshot!("terraform_multi_env", output);
+}
+
+#[test]
+fn snapshot_k8s_helm_chart() {
+    let output = render_scenario(
+        "k8s.helm-chart",
+        "Orders Service",
+        &[("app_port", "8080"), ("replica_count", "2")],
+        &["mod.github-actions"],
+        false,
+    );
+    insta::assert_snapshot!("k8s_helm_chart", output);
+}
+
+#[test]
+fn snapshot_microservices_compose() {
+    let output = render_scenario(
+        "microservices.compose",
+        "Commerce Mesh",
+        &[("gateway_port", "8080"), ("node_version", "22")],
+        &["sec.codeql", "mod.github-actions"],
+        false,
+    );
+    insta::assert_snapshot!("microservices_compose", output);
+}
+
+#[test]
+fn snapshot_security_python_scanner() {
+    let output = render_scenario(
+        "security.python-scanner",
+        "Audit Guard",
+        &[("python_version", "3.12")],
+        &["sec.codeql", "mod.github-actions", "mod.pre-commit"],
+        false,
+    );
+    insta::assert_snapshot!("security_python_scanner", output);
+}

@@ -1,0 +1,26 @@
+# {{ project_name }}
+
+Python security audit scanner generated with Nascore.
+
+## Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+## Run Scanner
+
+```bash
+{{ project_slug }} scan . --format text --fail-on high
+{{ project_slug }} scan . --format json
+```
+
+## Lint, Security & Tests
+
+```bash
+ruff check .
+bandit -c pyproject.toml -r src
+pytest
+```

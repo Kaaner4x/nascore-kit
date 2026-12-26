@@ -1,0 +1,56 @@
+kind: blueprint
+id: rust.axum-api
+displayName: Rust Web API (Axum)
+stack: rust
+category: backend
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Axum, Tokio, yapılandırılmış tracing, hata yönetimi, bellek içi durum ve entegrasyon testleriyle eksiksiz Rust Web API."
+  en: "Complete Rust Web API with Axum, Tokio, structured tracing, typed error responses, shared state, and integration tests."
+options:
+  - name: rust_edition
+    label: Rust edition
+    default: "2024"
+    choices:
+      - "2024"
+      - "2021"
+    required: true
+  - name: port
+    label: HTTP port
+    default: "8080"
+    required: true
+packageTarget:
+  file: Cargo.toml
+  format: cargo-toml
+requiredTools:
+  - cargo
+  - rustc
+defaultFeatures: []
+files:
+  - template: blueprints/rust.axum-api/Cargo.toml.sbn
+    target: Cargo.toml
+  - template: blueprints/rust.axum-api/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/rust.axum-api/.env.example.sbn
+    target: .env.example
+  - template: blueprints/rust.axum-api/README.md.sbn
+    target: README.md
+  - template: blueprints/rust.axum-api/src/main.rs.sbn
+    target: src/main.rs
+  - template: blueprints/rust.axum-api/src/lib.rs.sbn
+    target: src/lib.rs
+  - template: blueprints/rust.axum-api/src/config.rs.sbn
+    target: src/config.rs
+  - template: blueprints/rust.axum-api/src/state.rs.sbn
+    target: src/state.rs
+  - template: blueprints/rust.axum-api/src/error.rs.sbn
+    target: src/error.rs
+  - template: blueprints/rust.axum-api/src/routes/mod.rs.sbn
+    target: src/routes/mod.rs
+  - template: blueprints/rust.axum-api/src/routes/health.rs.sbn
+    target: src/routes/health.rs
+  - template: blueprints/rust.axum-api/src/routes/items.rs.sbn
+    target: src/routes/items.rs
+  - template: blueprints/rust.axum-api/tests/api_integration.rs.sbn
+    target: tests/api_integration.rs

@@ -1,0 +1,25 @@
+[package]
+name = "{{ project_snake | replace('_', '-') }}"
+version = "0.1.0"
+edition = "{{ rust_edition }}"
+
+[lib]
+name = "{{ project_snake }}"
+path = "src/lib.rs"
+
+[[bin]]
+name = "{{ project_snake | replace('_', '-') }}"
+path = "src/main.rs"
+test = false
+bench = false
+
+[target.'cfg(all(target_arch = "arm", target_os = "none"))'.dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+panic-halt = "1.0"
+
+[profile.release]
+codegen-units = 1
+debug = true
+lto = true
+opt-level = "z"

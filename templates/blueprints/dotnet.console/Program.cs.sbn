@@ -1,0 +1,9 @@
+using {{ project_pascal }}.Commands;
+// <nascore:usings>
+
+var target = args.Length > 0 ? args[0] : "World";
+// <nascore:services>
+
+var message = GreetCommand.Execute(target);
+Console.WriteLine(message);
+// <nascore:body>

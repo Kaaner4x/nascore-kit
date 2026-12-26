@@ -1,0 +1,39 @@
+kind: blueprint
+id: python.cli
+displayName: Python CLI Tool
+stack: python
+category: cli
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "pyproject.toml console_scripts giriş noktası, argparse alt komutları ve pytest testleriyle Python CLI aracı."
+  en: "Complete Python CLI tool with pyproject.toml console_scripts entrypoint, argparse subcommands, and pytest suite."
+options:
+  - name: python_version
+    label: Python version
+    default: "3.12"
+    choices:
+      - "3.13"
+      - "3.12"
+      - "3.11"
+    required: true
+requiredTools:
+  - python
+defaultFeatures: []
+files:
+  - template: blueprints/python.cli/pyproject.toml.sbn
+    target: pyproject.toml
+  - template: blueprints/python.cli/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/python.cli/README.md.sbn
+    target: README.md
+  - template: blueprints/python.cli/src/pkg/__init__.py.sbn
+    target: "src/{{ project_snake }}/__init__.py"
+  - template: blueprints/python.cli/src/pkg/__main__.py.sbn
+    target: "src/{{ project_snake }}/__main__.py"
+  - template: blueprints/python.cli/src/pkg/commands.py.sbn
+    target: "src/{{ project_snake }}/commands.py"
+  - template: blueprints/python.cli/src/pkg/cli.py.sbn
+    target: "src/{{ project_snake }}/cli.py"
+  - template: blueprints/python.cli/tests/test_cli.py.sbn
+    target: tests/test_cli.py

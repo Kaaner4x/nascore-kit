@@ -1,0 +1,27 @@
+#ifndef {{ project_snake | upper }}_HAL_H
+#define {{ project_snake | upper }}_HAL_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    HAL_PIN_LOW = 0,
+    HAL_PIN_HIGH = 1
+} hal_pin_state_t;
+
+typedef struct {
+    void *ctx;
+    void (*write_pin)(void *ctx, uint32_t pin, hal_pin_state_t state);
+    void (*delay_ms)(void *ctx, uint32_t ms);
+} hal_gpio_ops_t;
+
+const hal_gpio_ops_t *hal_host_ops(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* {{ project_snake | upper }}_HAL_H */

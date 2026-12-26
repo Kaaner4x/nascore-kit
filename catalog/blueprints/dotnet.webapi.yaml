@@ -6,8 +6,8 @@ category: backend
 tier: core
 lastReviewed: "2026-12-26"
 summary:
-  tr: "Deterministik, modüler ASP.NET Core Minimal Web API başlangıç iskeleti."
-  en: "Deterministic, modular ASP.NET Core Minimal Web API starter blueprint."
+  tr: "Çözüm (.sln), src/tests ayrımı, launchSettings, .http istemcisi ve modüler slotlarla eksiksiz ASP.NET Core Web API iskeleti."
+  en: "Complete ASP.NET Core Minimal Web API solution with .sln, src/tests layout, launchSettings, .http client, and modular slots."
 options:
   - name: tfm
     label: Target framework
@@ -17,16 +17,38 @@ options:
       - net8.0
     required: true
 packageTarget:
-  file: "{{ project_name }}.csproj"
+  file: "src/{{ project_pascal }}.Api/{{ project_pascal }}.Api.csproj"
   format: csproj
   versionOption: tfm
 requiredTools:
   - dotnet
 defaultFeatures: []
 files:
+  - template: blueprints/dotnet.webapi/Solution.sln.sbn
+    target: "{{ project_pascal }}.sln"
+  - template: blueprints/dotnet.webapi/Directory.Build.props.sbn
+    target: Directory.Build.props
+  - template: blueprints/dotnet.webapi/editorconfig.sbn
+    target: .editorconfig
+  - template: blueprints/dotnet.webapi/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/dotnet.webapi/README.md.sbn
+    target: README.md
   - template: blueprints/dotnet.webapi/Project.csproj.sbn
-    target: "{{ project_name }}.csproj"
+    target: "src/{{ project_pascal }}.Api/{{ project_pascal }}.Api.csproj"
   - template: blueprints/dotnet.webapi/Program.cs.sbn
-    target: Program.cs
+    target: "src/{{ project_pascal }}.Api/Program.cs"
   - template: blueprints/dotnet.webapi/appsettings.json.sbn
-    target: appsettings.json
+    target: "src/{{ project_pascal }}.Api/appsettings.json"
+  - template: blueprints/dotnet.webapi/appsettings.Development.json.sbn
+    target: "src/{{ project_pascal }}.Api/appsettings.Development.json"
+  - template: blueprints/dotnet.webapi/Properties/launchSettings.json.sbn
+    target: "src/{{ project_pascal }}.Api/Properties/launchSettings.json"
+  - template: blueprints/dotnet.webapi/Api.http.sbn
+    target: "src/{{ project_pascal }}.Api/{{ project_pascal }}.Api.http"
+  - template: blueprints/dotnet.webapi/Endpoints/WeatherEndpoints.cs.sbn
+    target: "src/{{ project_pascal }}.Api/Endpoints/WeatherEndpoints.cs"
+  - template: blueprints/dotnet.webapi/Tests.csproj.sbn
+    target: "tests/{{ project_pascal }}.Api.Tests/{{ project_pascal }}.Api.Tests.csproj"
+  - template: blueprints/dotnet.webapi/Tests/WeatherEndpointTests.cs.sbn
+    target: "tests/{{ project_pascal }}.Api.Tests/WeatherEndpointTests.cs"

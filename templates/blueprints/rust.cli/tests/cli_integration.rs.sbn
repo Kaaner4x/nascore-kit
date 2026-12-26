@@ -1,0 +1,39 @@
+use assert_cmd::Command;
+use clap::Parser;
+use predicates::prelude::*;
+use {{ project_snake }}::cli::Cli;
+
+const APP_NAME: &str = {{ project_name | tojson }};
+const BIN_NAME: &str = "{{ project_snake | replace('_', '-') }}";
+
+#[test]
+fn greet_command_runs_via_library_entrypoint() {
+    let cli = Cli::try_parse_from([BIN_NAME, "greet", "--name", "Rust"])
+        .expect("parse greet args");
+    let output = {{ project_snake }}::run(cli).expect("run greet");
+    assert_eq!(output, format!("Hello, Rust from {APP_NAME}!"));
+}
+
+#[test]
+fn info_command_prints_package_metadata() {
+    let cli = Cli::try_parse_from([BIN_NAME, "info"]).expect("parse info args");
+    let output = {{ project_snake }}::run(cli).expect("run info");
+    assert!(output.contains(BIN_NAME));
+}
+
+#[test]
+fn binary_greet_and_info_succeed() {
+    Command::cargo_bin(BIN_NAME)
+        .expect("binary")
+        .args(["greet", "--name", "Rust"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(format!("Hello, Rust from {APP_NAME}!")));
+
+    Command::cargo_bin(BIN_NAME)
+        .expect("binary")
+        .arg("info")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(BIN_NAME));
+}

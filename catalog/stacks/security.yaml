@@ -1,0 +1,7 @@
+kind: stack
+id: security
+displayName: Security
+order: 110
+summary:
+  en: "Security auditing and static analysis CLI tools with Ruff, Bandit, and pytest."
+  tr: "Ruff, Bandit ve pytest ile güvenlik denetimi ve statik analiz CLI araçları."

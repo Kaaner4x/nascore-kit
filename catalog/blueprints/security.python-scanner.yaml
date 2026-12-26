@@ -1,0 +1,43 @@
+kind: blueprint
+id: security.python-scanner
+displayName: Python Security Scanner
+stack: security
+category: security
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Kural tabanlı statik güvenlik tarayıcısı, JSON/metin raporlama, Ruff, Bandit ve pytest yapılandırmasıyla Python güvenlik aracı."
+  en: "Rule-based static security scanner CLI in Python with JSON/text reporting, Ruff, Bandit, and pytest configuration."
+options:
+  - name: python_version
+    label: Python version
+    default: "3.12"
+    choices:
+      - "3.13"
+      - "3.12"
+      - "3.11"
+    required: true
+requiredTools:
+  - python
+defaultFeatures: []
+files:
+  - template: blueprints/security.python-scanner/pyproject.toml.sbn
+    target: pyproject.toml
+  - template: blueprints/security.python-scanner/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/security.python-scanner/README.md.sbn
+    target: README.md
+  - template: blueprints/security.python-scanner/src/pkg/__init__.py.sbn
+    target: "src/{{ project_snake }}/__init__.py"
+  - template: blueprints/security.python-scanner/src/pkg/__main__.py.sbn
+    target: "src/{{ project_snake }}/__main__.py"
+  - template: blueprints/security.python-scanner/src/pkg/rules.py.sbn
+    target: "src/{{ project_snake }}/rules.py"
+  - template: blueprints/security.python-scanner/src/pkg/scanner.py.sbn
+    target: "src/{{ project_snake }}/scanner.py"
+  - template: blueprints/security.python-scanner/src/pkg/report.py.sbn
+    target: "src/{{ project_snake }}/report.py"
+  - template: blueprints/security.python-scanner/src/pkg/cli.py.sbn
+    target: "src/{{ project_snake }}/cli.py"
+  - template: blueprints/security.python-scanner/tests/test_scanner.py.sbn
+    target: tests/test_scanner.py

@@ -1,0 +1,7 @@
+kind: stack
+id: microservices
+displayName: Microservices
+order: 100
+summary:
+  en: "Multi-service architectures with API gateway, domain services, Docker Compose, and health checks."
+  tr: "API gateway, domain servisleri, Docker Compose ve sağlık kontrolleriyle çoklu servis mimarileri."

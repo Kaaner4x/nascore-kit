@@ -1,0 +1,25 @@
+using Microsoft.Extensions.Logging;
+using {{ project_pascal }}.ViewModels;
+// <nascore:usings>
+
+namespace {{ project_pascal }};
+
+public static class MauiProgram
+{
+    public static MauiApp CreateMauiApp()
+    {
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<App>();
+
+        builder.Services.AddSingleton<MainViewModel>();
+        builder.Services.AddSingleton<MainPage>();
+        // <nascore:services>
+
+#if DEBUG
+        builder.Logging.AddDebug();
+#endif
+
+        return builder.Build();
+    }
+}

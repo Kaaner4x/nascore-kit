@@ -1,0 +1,19 @@
+# {{ project_name }}
+
+Multi-environment Terraform infrastructure stack generated with Nascore.
+
+## Layout
+
+- `modules/network/` — shared reusable VPC & subnet module
+- `environments/dev/` — development environment root module
+- `environments/prod/` — production environment root module
+
+## Usage
+
+```bash
+terraform fmt -check -recursive
+
+cd environments/dev
+terraform init -backend=false
+terraform validate
+```

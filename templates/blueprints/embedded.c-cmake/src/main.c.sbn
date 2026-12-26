@@ -1,0 +1,18 @@
+#include "{{ project_snake }}/controller.h"
+#include "{{ project_snake }}/hal.h"
+
+#include <stdio.h>
+
+int main(void) {
+    app_controller_t ctrl;
+    if (!app_controller_init(&ctrl, hal_host_ops(), 13U, 500U)) {
+        fprintf(stderr, "failed to initialize %s controller\n", {{ project_name | tojson }});
+        return 1;
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        (void)app_controller_tick(&ctrl);
+    }
+
+    return 0;
+}

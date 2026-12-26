@@ -1,0 +1,7 @@
+kind: stack
+id: rust
+displayName: Rust
+order: 40
+summary:
+  en: "High-performance Rust CLI tools, Axum web APIs, Tauri desktop apps, and no_std firmware."
+  tr: "Yüksek performanslı Rust CLI araçları, Axum web API'leri, Tauri masaüstü uygulamaları ve no_std gömülü yazılımlar."

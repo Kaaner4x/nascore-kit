@@ -1,0 +1,7 @@
+[build]
+target = "{{ target_triple }}"
+
+[target.{{ target_triple }}]
+rustflags = [
+  "-C", "link-arg=-Tlink.x",
+]

@@ -1,0 +1,7 @@
+kind: stack
+id: go
+displayName: Go
+order: 50
+summary:
+  en: "Fast, idiomatic Go REST APIs and single-binary CLI tools."
+  tr: "Hızlı, idiomatik Go REST API'leri ve tek ikili (single-binary) CLI araçları."

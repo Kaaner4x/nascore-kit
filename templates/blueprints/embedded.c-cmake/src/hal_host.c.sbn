@@ -1,0 +1,24 @@
+#include "{{ project_snake }}/hal.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+
+static void host_write_pin(void *ctx, uint32_t pin, hal_pin_state_t state) {
+    (void)ctx;
+    printf("[HAL] pin=%" PRIu32 " state=%s\n", pin, state == HAL_PIN_HIGH ? "HIGH" : "LOW");
+}
+
+static void host_delay_ms(void *ctx, uint32_t ms) {
+    (void)ctx;
+    printf("[HAL] delay=%" PRIu32 "ms\n", ms);
+}
+
+static const hal_gpio_ops_t HOST_OPS = {
+    .ctx = NULL,
+    .write_pin = host_write_pin,
+    .delay_ms = host_delay_ms,
+};
+
+const hal_gpio_ops_t *hal_host_ops(void) {
+    return &HOST_OPS;
+}

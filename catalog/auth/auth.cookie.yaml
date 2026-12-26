@@ -29,13 +29,13 @@ alternatives:
 packages: []
 files: []
 patches:
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: usings
     template: features/auth.cookie/usings.sbn
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: services
     template: features/auth.cookie/services.sbn
-  - file: Program.cs
+  - file: "src/{{ project_pascal }}.Api/Program.cs"
     slot: middleware
     template: features/auth.cookie/middleware.sbn
 jsonMerges: []

@@ -1,0 +1,22 @@
+import { invoke } from "@tauri-apps/api/core";
+import "./styles.css";
+
+const APP_NAME = {{ project_name | tojson }};
+const form = document.querySelector<HTMLFormElement>("#greet-form");
+const input = document.querySelector<HTMLInputElement>("#greet-input");
+const message = document.querySelector<HTMLParagraphElement>("#greet-msg");
+
+async function greet(name: string): Promise<string> {
+  try {
+    return await invoke<string>("greet", { name });
+  } catch {
+    return `Hello, ${name || "World"} from ${APP_NAME} (browser preview)!`;
+  }
+}
+
+form?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!message) return;
+  const name = input?.value.trim() ?? "";
+  message.textContent = await greet(name);
+});

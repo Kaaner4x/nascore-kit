@@ -1,0 +1,32 @@
+namespace {{ project_pascal }}.Api.Endpoints;
+
+public sealed record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
+{
+    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+}
+
+public static class WeatherEndpoints
+{
+    private static readonly string[] Summaries =
+    [
+        "Freezing", "Bracing", "Chilly", "Cool", "Mild",
+        "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
+    ];
+
+    public static IEndpointRouteBuilder MapWeatherEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/weather");
+        group.MapGet("/", GetForecast).WithName("GetWeatherForecast");
+        return app;
+    }
+
+    public static IReadOnlyList<WeatherForecast> GetForecast()
+    {
+        return Enumerable.Range(1, 5)
+            .Select(index => new WeatherForecast(
+                DateOnly.FromDateTime(DateTime.UtcNow.AddDays(index)),
+                10 + (index * 3),
+                Summaries[index % Summaries.Length]))
+            .ToArray();
+    }
+}

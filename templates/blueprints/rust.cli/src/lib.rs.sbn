@@ -1,0 +1,18 @@
+pub mod cli;
+pub mod commands;
+
+use anyhow::Result;
+use cli::{Cli, Commands};
+
+pub fn run(cli: Cli) -> Result<String> {
+    match cli.command {
+        Commands::Greet { name, uppercase } => {
+            Ok(commands::greet::format_greeting(&name, uppercase))
+        }
+        Commands::Info => Ok(format!(
+            "{} v{}",
+            env!("CARGO_PKG_NAME"),
+            env!("CARGO_PKG_VERSION")
+        )),
+    }
+}

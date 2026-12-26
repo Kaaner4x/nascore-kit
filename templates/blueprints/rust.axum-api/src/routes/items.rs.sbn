@@ -1,0 +1,22 @@
+use axum::{Json, extract::State, http::StatusCode};
+
+use crate::{
+    error::AppError,
+    state::{AppState, CreateItemRequest, Item},
+};
+
+pub async fn list(State(state): State<AppState>) -> Json<Vec<Item>> {
+    Json(state.list_items())
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateItemRequest>,
+) -> Result<(StatusCode, Json<Item>), AppError> {
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("item name cannot be empty".to_string()));
+    }
+    let item = state.add_item(name.to_string());
+    Ok((StatusCode::CREATED, Json(item)))
+}

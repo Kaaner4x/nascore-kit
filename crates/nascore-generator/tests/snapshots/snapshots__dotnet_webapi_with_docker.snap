@@ -2,39 +2,104 @@
 source: crates/nascore-generator/tests/snapshots.rs
 expression: output
 ---
-=== FILE: Program.cs ===
-// <nascore:usings>
+=== FILE: .editorconfig ===
+root = true
 
-var builder = WebApplication.CreateBuilder(args);
-// <nascore:services>
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
 
-var app = builder.Build();
-// <nascore:middleware>
+[*.cs]
+indent_size = 4
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
 
-app.MapGet("/", () => "Shop çalışıyor");
-// <nascore:endpoints>
+[*.{csproj,props,targets,xml,xaml,axaml}]
+indent_size = 2
 
-app.Run();
+=== FILE: .gitignore ===
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+TestResults/
+coverage/
+appsettings.*.local.json
+.env
+.env.*
+!.env.example
 
-=== FILE: Shop.csproj ===
-<Project Sdk="Microsoft.NET.Sdk.Web">
+=== FILE: Directory.Build.props ===
+<Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
   </PropertyGroup>
 </Project>
 
-=== FILE: appsettings.json ===
-{
-  "Logging": {
-    "LogLevel": {
-      "Default": "Information",
-      "Microsoft.AspNetCore": "Warning"
-    }
-  },
-  "AllowedHosts": "*"
-}
+=== FILE: README.md ===
+# Shop
+
+ASP.NET Core Minimal Web API solution generated with **NascoreKit** (`dotnet.webapi`, `net10.0`).
+
+## Project Structure
+
+- `Shop.sln` — Solution file
+- `Directory.Build.props` — Shared MSBuild defaults
+- `src/Shop.Api/` — Web API host, endpoints, configuration, and `.http` requests
+- `tests/Shop.Api.Tests/` — xUnit test project
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project src/Shop.Api
+```
+
+=== FILE: Shop.sln ===
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.12.35527.113
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{11111111-1111-4111-8111-111111111101}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{11111111-1111-4111-8111-111111111102}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Shop.Api", "src\Shop.Api\Shop.Api.csproj", "{22222222-2222-4222-8222-222222222201}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Shop.Api.Tests", "tests\Shop.Api.Tests\Shop.Api.Tests.csproj", "{22222222-2222-4222-8222-222222222202}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{22222222-2222-4222-8222-222222222201}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{22222222-2222-4222-8222-222222222201}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{22222222-2222-4222-8222-222222222201}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{22222222-2222-4222-8222-222222222201}.Release|Any CPU.Build.0 = Release|Any CPU
+		{22222222-2222-4222-8222-222222222202}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{22222222-2222-4222-8222-222222222202}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{22222222-2222-4222-8222-222222222202}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{22222222-2222-4222-8222-222222222202}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{22222222-2222-4222-8222-222222222201} = {11111111-1111-4111-8111-111111111101}
+		{22222222-2222-4222-8222-222222222202} = {11111111-1111-4111-8111-111111111102}
+	EndGlobalSection
+EndGlobal
 
 === FILE: docker-compose.yml ===
 services:
@@ -56,4 +121,173 @@ services:
   "features": [
     "mod.docker"
   ]
+}
+
+=== FILE: src/Shop.Api/Endpoints/WeatherEndpoints.cs ===
+namespace Shop.Api.Endpoints;
+
+public sealed record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
+{
+    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+}
+
+public static class WeatherEndpoints
+{
+    private static readonly string[] Summaries =
+    [
+        "Freezing", "Bracing", "Chilly", "Cool", "Mild",
+        "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
+    ];
+
+    public static IEndpointRouteBuilder MapWeatherEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/weather");
+        group.MapGet("/", GetForecast).WithName("GetWeatherForecast");
+        return app;
+    }
+
+    public static IReadOnlyList<WeatherForecast> GetForecast()
+    {
+        return Enumerable.Range(1, 5)
+            .Select(index => new WeatherForecast(
+                DateOnly.FromDateTime(DateTime.UtcNow.AddDays(index)),
+                10 + (index * 3),
+                Summaries[index % Summaries.Length]))
+            .ToArray();
+    }
+}
+
+=== FILE: src/Shop.Api/Program.cs ===
+using Shop.Api.Endpoints;
+// <nascore:usings>
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddProblemDetails();
+// <nascore:services>
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+// <nascore:middleware>
+
+app.MapGet("/", () => Results.Ok(new
+{
+    service = "Shop",
+    status = "running",
+    framework = "net10.0"
+}));
+
+app.MapWeatherEndpoints();
+// <nascore:endpoints>
+
+app.Run();
+
+public partial class Program;
+
+=== FILE: src/Shop.Api/Properties/launchSettings.json ===
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "https": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "https://localhost:7080;http://localhost:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
+
+=== FILE: src/Shop.Api/Shop.Api.csproj ===
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Shop.Api</RootNamespace>
+    <AssemblyName>Shop.Api</AssemblyName>
+  </PropertyGroup>
+</Project>
+
+=== FILE: src/Shop.Api/Shop.Api.http ===
+@HostAddress = http://localhost:5080
+
+GET {{HostAddress}}/
+Accept: application/json
+
+###
+
+GET {{HostAddress}}/api/weather
+Accept: application/json
+
+=== FILE: src/Shop.Api/appsettings.Development.json ===
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Debug",
+      "Microsoft.AspNetCore": "Information"
+    }
+  }
+}
+
+=== FILE: src/Shop.Api/appsettings.json ===
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*"
+}
+
+=== FILE: tests/Shop.Api.Tests/Shop.Api.Tests.csproj ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Shop.Api\Shop.Api.csproj" />
+  </ItemGroup>
+</Project>
+
+=== FILE: tests/Shop.Api.Tests/WeatherEndpointTests.cs ===
+using Shop.Api.Endpoints;
+using Xunit;
+
+namespace Shop.Api.Tests;
+
+public sealed class WeatherEndpointTests
+{
+    [Fact]
+    public void GetForecast_ReturnsFiveDays()
+    {
+        var forecast = WeatherEndpoints.GetForecast();
+
+        Assert.Equal(5, forecast.Count);
+        Assert.All(forecast, item => Assert.False(string.IsNullOrWhiteSpace(item.Summary)));
+    }
 }

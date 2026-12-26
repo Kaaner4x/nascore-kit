@@ -1,0 +1,16 @@
+from fastapi import FastAPI
+
+from {{ project_snake }}.config import settings
+from {{ project_snake }}.routes import health_router, items_router
+
+
+def create_app() -> FastAPI:
+    application = FastAPI(title=settings.app_name, version="0.1.0")
+    application.state.items = []
+    application.include_router(health_router)
+    application.include_router(items_router)
+    # <nascore:routes>
+    return application
+
+
+app = create_app()

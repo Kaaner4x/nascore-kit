@@ -1,0 +1,23 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace {{ project_pascal }}.Desktop.ViewModels;
+
+public sealed partial class MainWindowViewModel : ObservableObject
+{
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ClickSummary))]
+    private int _clickCount;
+
+    public string Greeting => "Welcome to {{ project_name }}";
+
+    public string ClickSummary => ClickCount == 0
+        ? "Click the button to get started."
+        : $"Clicked {ClickCount} time(s).";
+
+    [RelayCommand]
+    private void Increment()
+    {
+        ClickCount++;
+    }
+}

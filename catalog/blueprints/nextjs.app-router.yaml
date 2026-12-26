@@ -1,0 +1,64 @@
+kind: blueprint
+id: nextjs.app-router
+displayName: Next.js App Router (TypeScript)
+stack: nextjs
+category: fullstack
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "TypeScript, Tailwind CSS, App Router, API sağlık ucu ve ESLint yapılandırmasıyla eksiksiz Next.js proje iskeleti."
+  en: "Complete Next.js App Router TypeScript project with Tailwind CSS, API health route, ESLint, and environment helpers."
+options:
+  - name: node_version
+    label: Node.js version
+    default: "22"
+    choices:
+      - "22"
+      - "20"
+    required: true
+  - name: port
+    label: Dev server port
+    default: "3000"
+    required: true
+packageTarget:
+  file: package.json
+  format: package-json
+requiredTools:
+  - node
+  - npm
+defaultFeatures: []
+files:
+  - template: blueprints/nextjs.app-router/package.json.sbn
+    target: package.json
+  - template: blueprints/nextjs.app-router/next.config.ts.sbn
+    target: next.config.ts
+  - template: blueprints/nextjs.app-router/tsconfig.json.sbn
+    target: tsconfig.json
+  - template: blueprints/nextjs.app-router/eslint.config.mjs.sbn
+    target: eslint.config.mjs
+  - template: blueprints/nextjs.app-router/postcss.config.mjs.sbn
+    target: postcss.config.mjs
+  - template: blueprints/nextjs.app-router/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/nextjs.app-router/.env.example.sbn
+    target: .env.example
+  - template: blueprints/nextjs.app-router/README.md.sbn
+    target: README.md
+  - template: blueprints/nextjs.app-router/src/app/layout.tsx.sbn
+    target: src/app/layout.tsx
+  - template: blueprints/nextjs.app-router/src/app/page.tsx.sbn
+    target: src/app/page.tsx
+  - template: blueprints/nextjs.app-router/src/app/globals.css.sbn
+    target: src/app/globals.css
+  - template: blueprints/nextjs.app-router/src/app/loading.tsx.sbn
+    target: src/app/loading.tsx
+  - template: blueprints/nextjs.app-router/src/app/not-found.tsx.sbn
+    target: src/app/not-found.tsx
+  - template: blueprints/nextjs.app-router/src/app/api/health/route.ts.sbn
+    target: src/app/api/health/route.ts
+  - template: blueprints/nextjs.app-router/src/components/Header.tsx.sbn
+    target: src/components/Header.tsx
+  - template: blueprints/nextjs.app-router/src/lib/env.ts.sbn
+    target: src/lib/env.ts
+  - template: blueprints/nextjs.app-router/public/favicon.svg.sbn
+    target: public/favicon.svg

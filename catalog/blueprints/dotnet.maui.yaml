@@ -1,0 +1,80 @@
+kind: blueprint
+id: dotnet.maui
+displayName: .NET MAUI Cross-Platform App
+stack: dotnet
+category: mobile
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Çözüm (.sln), Shell navigasyonu, MVVM ViewModel, XAML stilleri ve Android/iOS/Windows platform klasörleriyle eksiksiz .NET MAUI iskeleti."
+  en: "Complete .NET MAUI solution with .sln, Shell navigation, MVVM ViewModel, XAML styles, and Android/iOS/Windows platform entrypoints."
+options:
+  - name: tfm
+    label: Target framework
+    default: net10.0
+    choices:
+      - net10.0
+      - net8.0
+    required: true
+packageTarget:
+  file: "src/{{ project_pascal }}/{{ project_pascal }}.csproj"
+  format: csproj
+  versionOption: tfm
+requiredTools:
+  - dotnet
+defaultFeatures: []
+files:
+  - template: blueprints/dotnet.maui/Solution.sln.sbn
+    target: "{{ project_pascal }}.sln"
+  - template: blueprints/dotnet.webapi/editorconfig.sbn
+    target: .editorconfig
+  - template: blueprints/dotnet.webapi/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/dotnet.maui/README.md.sbn
+    target: README.md
+  - template: blueprints/dotnet.maui/Project.csproj.sbn
+    target: "src/{{ project_pascal }}/{{ project_pascal }}.csproj"
+  - template: blueprints/dotnet.maui/MauiProgram.cs.sbn
+    target: "src/{{ project_pascal }}/MauiProgram.cs"
+  - template: blueprints/dotnet.maui/App.xaml.sbn
+    target: "src/{{ project_pascal }}/App.xaml"
+  - template: blueprints/dotnet.maui/App.xaml.cs.sbn
+    target: "src/{{ project_pascal }}/App.xaml.cs"
+  - template: blueprints/dotnet.maui/AppShell.xaml.sbn
+    target: "src/{{ project_pascal }}/AppShell.xaml"
+  - template: blueprints/dotnet.maui/AppShell.xaml.cs.sbn
+    target: "src/{{ project_pascal }}/AppShell.xaml.cs"
+  - template: blueprints/dotnet.maui/MainPage.xaml.sbn
+    target: "src/{{ project_pascal }}/MainPage.xaml"
+  - template: blueprints/dotnet.maui/MainPage.xaml.cs.sbn
+    target: "src/{{ project_pascal }}/MainPage.xaml.cs"
+  - template: blueprints/dotnet.maui/ViewModels/MainViewModel.cs.sbn
+    target: "src/{{ project_pascal }}/ViewModels/MainViewModel.cs"
+  - template: blueprints/dotnet.maui/Resources/Styles/Colors.xaml.sbn
+    target: "src/{{ project_pascal }}/Resources/Styles/Colors.xaml"
+  - template: blueprints/dotnet.maui/Resources/Styles/Styles.xaml.sbn
+    target: "src/{{ project_pascal }}/Resources/Styles/Styles.xaml"
+  - template: blueprints/dotnet.maui/Platforms/Android/MainActivity.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/Android/MainActivity.cs"
+  - template: blueprints/dotnet.maui/Platforms/Android/MainApplication.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/Android/MainApplication.cs"
+  - template: blueprints/dotnet.maui/Platforms/Android/AndroidManifest.xml.sbn
+    target: "src/{{ project_pascal }}/Platforms/Android/AndroidManifest.xml"
+  - template: blueprints/dotnet.maui/Platforms/iOS/AppDelegate.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/iOS/AppDelegate.cs"
+  - template: blueprints/dotnet.maui/Platforms/iOS/Program.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/iOS/Program.cs"
+  - template: blueprints/dotnet.maui/Platforms/iOS/Info.plist.sbn
+    target: "src/{{ project_pascal }}/Platforms/iOS/Info.plist"
+  - template: blueprints/dotnet.maui/Platforms/MacCatalyst/AppDelegate.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/MacCatalyst/AppDelegate.cs"
+  - template: blueprints/dotnet.maui/Platforms/MacCatalyst/Program.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/MacCatalyst/Program.cs"
+  - template: blueprints/dotnet.maui/Platforms/MacCatalyst/Info.plist.sbn
+    target: "src/{{ project_pascal }}/Platforms/MacCatalyst/Info.plist"
+  - template: blueprints/dotnet.maui/Platforms/Windows/App.xaml.sbn
+    target: "src/{{ project_pascal }}/Platforms/Windows/App.xaml"
+  - template: blueprints/dotnet.maui/Platforms/Windows/App.xaml.cs.sbn
+    target: "src/{{ project_pascal }}/Platforms/Windows/App.xaml.cs"
+  - template: blueprints/dotnet.maui/Platforms/Windows/Package.appxmanifest.sbn
+    target: "src/{{ project_pascal }}/Platforms/Windows/Package.appxmanifest"

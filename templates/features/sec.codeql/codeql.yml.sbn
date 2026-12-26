@@ -1,0 +1,61 @@
+name: "CodeQL"
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  schedule:
+    - cron: "30 2 * * 1"
+
+jobs:
+  analyze:
+    name: Analyze ({% raw %}${{ matrix.language }}{% endraw %})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+{%- if stack == "dotnet" %}
+          - language: csharp
+            build-mode: autobuild
+{%- elif stack == "nextjs" or stack == "node" or stack == "microservices" %}
+          - language: javascript-typescript
+            build-mode: none
+{%- elif stack == "python" or stack == "security" %}
+          - language: python
+            build-mode: none
+{%- elif stack == "go" %}
+          - language: go
+            build-mode: autobuild
+{%- elif stack == "rust" %}
+          - language: rust
+            build-mode: autobuild
+{%- elif stack == "embedded" %}
+          - language: cpp
+            build-mode: autobuild
+{%- else %}
+          - language: actions
+            build-mode: none
+{%- endif %}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: {% raw %}${{ matrix.language }}{% endraw %}
+          build-mode: {% raw %}${{ matrix.build-mode }}{% endraw %}
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:{% raw %}${{ matrix.language }}{% endraw %}"

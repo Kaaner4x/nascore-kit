@@ -1,0 +1,60 @@
+package cli_test
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"{{ module_prefix | trim('/') }}/{{ project_slug }}/internal/cli"
+)
+
+func TestRunCommands(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantCode   int
+		wantStdout string
+		wantStderr string
+	}{
+		{
+			name:       "greet default",
+			args:       []string{"greet"},
+			wantCode:   0,
+			wantStdout: "Hello, World from " + cli.AppName + "!",
+		},
+		{
+			name:       "greet custom uppercase",
+			args:       []string{"greet", "-name", "Go", "-upper"},
+			wantCode:   0,
+			wantStdout: strings.ToUpper("Hello, Go from " + cli.AppName + "!"),
+		},
+		{
+			name:       "version",
+			args:       []string{"version"},
+			wantCode:   0,
+			wantStdout: "{{ project_slug }} v0.1.0",
+		},
+		{
+			name:       "unknown command",
+			args:       []string{"invalid"},
+			wantCode:   2,
+			wantStderr: "unknown command: invalid",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := cli.Run(tc.args, &stdout, &stderr)
+			if code != tc.wantCode {
+				t.Fatalf("expected exit code %d, got %d", tc.wantCode, code)
+			}
+			if tc.wantStdout != "" && !strings.Contains(stdout.String(), tc.wantStdout) {
+				t.Fatalf("expected stdout to contain %q, got %q", tc.wantStdout, stdout.String())
+			}
+			if tc.wantStderr != "" && !strings.Contains(stderr.String(), tc.wantStderr) {
+				t.Fatalf("expected stderr to contain %q, got %q", tc.wantStderr, stderr.String())
+			}
+		})
+	}
+}

@@ -1,0 +1,392 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .env.example ===
+APP_HOST=0.0.0.0
+APP_PORT=8080
+RUST_LOG=info,order_service=debug
+
+=== FILE: .gitignore ===
+/target/
+**/*.rs.bk
+.env
+.env.local
+
+=== FILE: Cargo.toml ===
+[package]
+name = "order-service"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "order_service"
+path = "src/lib.rs"
+
+[[bin]]
+name = "order-service"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.0", features = ["macros", "rt-multi-thread", "signal"] }
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+=== FILE: README.md ===
+# Order Service
+
+HTTP API built with Rust (edition 2024) and Axum.
+
+## Getting Started
+
+```bash
+cargo run
+```
+
+The server listens on `http://localhost:8080` by default.
+
+## Endpoints
+
+- `GET /health` — Service health probe
+- `GET /api/v1/items` — List items
+- `POST /api/v1/items` — Create an item (`{"name": "example"}`)
+
+## Testing
+
+```bash
+cargo test
+```
+
+=== FILE: docker-compose.yml ===
+services:
+  order-service:
+    container_name: order-service
+    restart: unless-stopped
+    # <nascore:service-config>
+
+# <nascore:services>
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "rust.axum-api",
+  "projectName": "Order Service",
+  "options": {
+    "port": "8080",
+    "rust_edition": "2024"
+  },
+  "features": [
+    "mod.docker"
+  ]
+}
+
+=== FILE: src/config.rs ===
+use std::net::{AddrParseError, SocketAddr};
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub host: String,
+    pub port: u16,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            host: "0.0.0.0".to_string(),
+            port: 8080,
+        }
+    }
+}
+
+impl AppConfig {
+    #[must_use]
+    pub fn from_env() -> Self {
+        let defaults = Self::default();
+        let host = std::env::var("APP_HOST").unwrap_or(defaults.host);
+        let port = std::env::var("APP_PORT")
+            .ok()
+            .and_then(|value| value.parse::<u16>().ok())
+            .unwrap_or(defaults.port);
+
+        Self { host, port }
+    }
+
+    pub fn socket_addr(&self) -> Result<SocketAddr, AddrParseError> {
+        format!("{}:{}", self.host, self.port).parse()
+    }
+}
+
+=== FILE: src/error.rs ===
+use axum::{
+    Json,
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
+use serde::Serialize;
+
+#[derive(Debug)]
+pub enum AppError {
+    BadRequest(String),
+    NotFound(String),
+    Internal(String),
+}
+
+#[derive(Serialize)]
+struct ErrorBody {
+    error: String,
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Self::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg),
+            Self::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
+            Self::Internal(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
+        };
+        (status, Json(ErrorBody { error: message })).into_response()
+    }
+}
+
+=== FILE: src/lib.rs ===
+pub mod config;
+pub mod error;
+pub mod routes;
+pub mod state;
+
+use axum::Router;
+use state::AppState;
+
+pub fn build_router(state: AppState) -> Router {
+    routes::router(state)
+}
+
+=== FILE: src/main.rs ===
+use std::net::SocketAddr;
+
+use tokio::net::TcpListener;
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
+use order_service::{build_router, config::AppConfig, state::AppState};
+
+const APP_NAME: &str = "Order Service";
+
+#[tokio::main]
+async fn main() {
+    tracing_subscriber::registry()
+        .with(
+            EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| EnvFilter::new("info,order_service=debug")),
+        )
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let config = AppConfig::from_env();
+    let addr: SocketAddr = config
+        .socket_addr()
+        .expect("APP_HOST and APP_PORT must form a valid socket address");
+
+    let app = build_router(AppState::new());
+    let listener = TcpListener::bind(addr)
+        .await
+        .expect("failed to bind TCP listener");
+
+    tracing::info!("{APP_NAME} listening on http://{addr}");
+
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+        .expect("server exited unexpectedly");
+}
+
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("shutdown signal received");
+}
+
+=== FILE: src/routes/health.rs ===
+use axum::Json;
+use serde::Serialize;
+
+#[derive(Serialize)]
+pub struct HealthResponse {
+    pub status: &'static str,
+    pub service: &'static str,
+}
+
+pub async fn check() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        status: "ok",
+        service: "order-service",
+    })
+}
+
+=== FILE: src/routes/items.rs ===
+use axum::{Json, extract::State, http::StatusCode};
+
+use crate::{
+    error::AppError,
+    state::{AppState, CreateItemRequest, Item},
+};
+
+pub async fn list(State(state): State<AppState>) -> Json<Vec<Item>> {
+    Json(state.list_items())
+}
+
+pub async fn create(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateItemRequest>,
+) -> Result<(StatusCode, Json<Item>), AppError> {
+    let name = payload.name.trim();
+    if name.is_empty() {
+        return Err(AppError::BadRequest("item name cannot be empty".to_string()));
+    }
+    let item = state.add_item(name.to_string());
+    Ok((StatusCode::CREATED, Json(item)))
+}
+
+=== FILE: src/routes/mod.rs ===
+pub mod health;
+pub mod items;
+
+use axum::{Router, routing::get};
+use tower_http::{cors::CorsLayer, trace::TraceLayer};
+
+use crate::state::AppState;
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(health::check))
+        .route("/api/v1/items", get(items::list).post(items::create))
+        // <nascore:routes>
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+=== FILE: src/state.rs ===
+use std::sync::{Arc, RwLock};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Item {
+    pub id: u64,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateItemRequest {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AppState {
+    items: Arc<RwLock<Vec<Item>>>,
+}
+
+impl AppState {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    #[must_use]
+    pub fn list_items(&self) -> Vec<Item> {
+        self.items
+            .read()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn add_item(&self, name: String) -> Item {
+        let mut guard = self.items.write().expect("items lock poisoned");
+        let id = (guard.len() as u64) + 1;
+        let item = Item { id, name };
+        guard.push(item.clone());
+        item
+    }
+}
+
+=== FILE: tests/api_integration.rs ===
+use axum::{
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+use order_service::{build_router, state::AppState};
+
+#[tokio::test]
+async fn health_endpoint_returns_ok() {
+    let app = build_router(AppState::new());
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/health")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let json_body: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(json_body["status"], "ok");
+    assert_eq!(json_body["service"], "order-service");
+}
+
+#[tokio::test]
+async fn items_endpoint_creates_and_lists_items() {
+    let state = AppState::new();
+    let app = build_router(state.clone());
+
+    let create_response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/items")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "name": "Starter Item" }).to_string()))
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(create_response.status(), StatusCode::CREATED);
+
+    let list_response = build_router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/items")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+
+    assert_eq!(list_response.status(), StatusCode::OK);
+    let body = list_response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let items: Value = serde_json::from_slice(&body).expect("json");
+    assert_eq!(items.as_array().expect("array").len(), 1);
+    assert_eq!(items[0]["name"], "Starter Item");
+}

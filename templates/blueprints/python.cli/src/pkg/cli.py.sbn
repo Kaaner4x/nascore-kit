@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+
+from {{ project_snake }} import __version__
+from {{ project_snake }}.commands import format_greeting
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="{{ project_slug }}",
+        description={{ (project_name ~ ' CLI') | tojson }},
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    greet_parser = subparsers.add_parser("greet", help="Print a greeting message")
+    greet_parser.add_argument(
+        "-n",
+        "--name",
+        default="World",
+        help="Target name to greet (default: World)",
+    )
+    greet_parser.add_argument(
+        "-u",
+        "--uppercase",
+        action="store_true",
+        help="Print the greeting in uppercase",
+    )
+
+    subparsers.add_parser("version", help="Print CLI version")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "greet":
+        print(format_greeting(args.name, uppercase=args.uppercase))
+        return 0
+
+    if args.command == "version":
+        print(f"{{ project_slug }} v{__version__}")
+        return 0
+
+    parser.print_help()
+    return 1

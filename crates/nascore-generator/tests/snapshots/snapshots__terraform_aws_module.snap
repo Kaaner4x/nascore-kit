@@ -1,0 +1,275 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .github/workflows/ci.yml ===
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Build & Test (artifacts-store)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.0"
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - name: Validate & Test
+        run: |
+          if [ -f main.tf ]; then
+            terraform init -backend=false
+            terraform validate
+            if [ -d tests ]; then
+              terraform test
+            fi
+          else
+            for env_dir in environments/*; do
+              (cd "$env_dir" && terraform init -backend=false && terraform validate)
+            done
+          fi
+
+=== FILE: .gitignore ===
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+=== FILE: .pre-commit-config.yaml ===
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: ["--unsafe"]
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key
+
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.97.4
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_validate
+
+=== FILE: README.md ===
+# Artifacts Store
+
+Reusable AWS Terraform module generated with Nascore.
+
+## Requirements
+
+- Terraform `>= 1.10`
+- AWS provider `~> 5.0`
+
+## Usage
+
+```hcl
+module "artifacts_store" {
+  source = "."
+
+  name_prefix = "artifacts-store"
+  environment = "dev"
+}
+```
+
+## Validation & Tests
+
+```bash
+terraform fmt -check -recursive
+terraform init -backend=false
+terraform validate
+terraform test
+```
+
+=== FILE: examples/basic/main.tf ===
+provider "aws" {
+  region = "eu-central-1"
+}
+
+module "artifacts_store" {
+  source = "../.."
+
+  name_prefix = "artifacts-store"
+  environment = "dev"
+
+  tags = {
+    Example = "basic"
+  }
+}
+
+output "bucket_arn" {
+  value = module.artifacts_store.bucket_arn
+}
+
+=== FILE: main.tf ===
+locals {
+  bucket_name = "${var.name_prefix}-${var.environment}-artifacts"
+  common_tags = merge(
+    {
+      Project     = "Artifacts Store"
+      Environment = var.environment
+      ManagedBy   = "terraform"
+    },
+    var.tags
+  )
+}
+
+resource "aws_s3_bucket" "artifacts" {
+  bucket = local.bucket_name
+  tags   = local.common_tags
+}
+
+resource "aws_s3_bucket_versioning" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  versioning_configuration {
+    status = var.enable_versioning ? "Enabled" : "Suspended"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "artifacts" {
+  bucket = aws_s3_bucket.artifacts.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+# <nascore:resources>
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "terraform.aws-module",
+  "projectName": "Artifacts Store",
+  "options": {
+    "aws_region": "eu-central-1",
+    "terraform_version": "1.10"
+  },
+  "features": [
+    "mod.github-actions",
+    "mod.pre-commit"
+  ]
+}
+
+=== FILE: outputs.tf ===
+output "bucket_id" {
+  description = "ID of the provisioned S3 artifacts bucket."
+  value       = aws_s3_bucket.artifacts.id
+}
+
+output "bucket_arn" {
+  description = "ARN of the provisioned S3 artifacts bucket."
+  value       = aws_s3_bucket.artifacts.arn
+}
+
+# <nascore:outputs>
+
+=== FILE: tests/basic.tftest.hcl ===
+mock_provider "aws" {}
+
+run "validates_default_bucket_configuration" {
+  command = plan
+
+  variables {
+    name_prefix = "artifacts-store"
+    environment = "dev"
+  }
+
+  assert {
+    condition     = aws_s3_bucket.artifacts.bucket == "artifacts-store-dev-artifacts"
+    error_message = "Expected bucket name to match name_prefix and environment."
+  }
+
+  assert {
+    condition     = aws_s3_bucket_public_access_block.artifacts.block_public_acls == true
+    error_message = "Public ACLs must be blocked by default."
+  }
+}
+
+=== FILE: variables.tf ===
+variable "name_prefix" {
+  description = "Prefix applied to all resources created by the artifacts-store module."
+  type        = string
+  default     = "artifacts-store"
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]+$", var.name_prefix))
+    error_message = "name_prefix must contain only lowercase letters, numbers, and hyphens."
+  }
+}
+
+variable "environment" {
+  description = "Deployment environment name (e.g. dev, staging, prod)."
+  type        = string
+  default     = "dev"
+
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "environment must be one of: dev, staging, prod."
+  }
+}
+
+variable "enable_versioning" {
+  description = "Enable S3 object versioning."
+  type        = bool
+  default     = true
+}
+
+variable "tags" {
+  description = "Additional resource tags."
+  type        = map(string)
+  default     = {}
+}
+
+=== FILE: versions.tf ===
+terraform {
+  required_version = ">= 1.10"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}

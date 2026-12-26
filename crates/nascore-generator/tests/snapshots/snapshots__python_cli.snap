@@ -1,0 +1,182 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .gitignore ===
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+=== FILE: README.md ===
+# data-tool
+
+Command-line tool targeting Python 3.12 using `pyproject.toml`, `argparse`, and `pytest`.
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
+## Usage
+
+```bash
+data-tool greet --name World
+data-tool greet --name World --uppercase
+data-tool version
+```
+
+Or run directly as a module:
+
+```bash
+python -m data_tool greet --name World
+```
+
+## Testing
+
+```bash
+pytest
+```
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "python.cli",
+  "projectName": "data-tool",
+  "options": {
+    "python_version": "3.12"
+  },
+  "features": []
+}
+
+=== FILE: pyproject.toml ===
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "data-tool"
+version = "0.1.0"
+description = "data-tool command-line tool"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+data-tool = "data_tool.cli:main"
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<9.0",
+  "ruff>=0.9,<1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/data_tool"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+=== FILE: src/data_tool/__init__.py ===
+__version__ = "0.1.0"
+
+=== FILE: src/data_tool/__main__.py ===
+from data_tool.cli import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+=== FILE: src/data_tool/cli.py ===
+from __future__ import annotations
+
+import argparse
+from collections.abc import Sequence
+
+from data_tool import __version__
+from data_tool.commands import format_greeting
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="data-tool",
+        description="data-tool CLI",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    greet_parser = subparsers.add_parser("greet", help="Print a greeting message")
+    greet_parser.add_argument(
+        "-n",
+        "--name",
+        default="World",
+        help="Target name to greet (default: World)",
+    )
+    greet_parser.add_argument(
+        "-u",
+        "--uppercase",
+        action="store_true",
+        help="Print the greeting in uppercase",
+    )
+
+    subparsers.add_parser("version", help="Print CLI version")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "greet":
+        print(format_greeting(args.name, uppercase=args.uppercase))
+        return 0
+
+    if args.command == "version":
+        print(f"data-tool v{__version__}")
+        return 0
+
+    parser.print_help()
+    return 1
+
+=== FILE: src/data_tool/commands.py ===
+APP_NAME = "data-tool"
+
+
+def format_greeting(name: str, uppercase: bool = False) -> str:
+    target = name.strip() or "World"
+    message = f"Hello, {target} from {APP_NAME}!"
+    return message.upper() if uppercase else message
+
+=== FILE: tests/test_cli.py ===
+import pytest
+
+from data_tool.cli import main
+from data_tool.commands import APP_NAME, format_greeting
+
+
+def test_format_greeting_default_and_blank() -> None:
+    assert format_greeting("Python") == f"Hello, Python from {APP_NAME}!"
+    assert format_greeting("   ") == f"Hello, World from {APP_NAME}!"
+
+
+def test_cli_greet_uppercase(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = main(["greet", "--name", "Ada", "--uppercase"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out.strip() == f"Hello, Ada from {APP_NAME}!".upper()
+
+
+def test_cli_version(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = main(["version"])
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert captured.out.strip() == "data-tool v0.1.0"

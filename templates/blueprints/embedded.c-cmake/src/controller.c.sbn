@@ -1,0 +1,39 @@
+#include "{{ project_snake }}/controller.h"
+
+#include <stddef.h>
+
+bool app_controller_init(
+    app_controller_t *ctrl,
+    const hal_gpio_ops_t *hal,
+    uint32_t led_pin,
+    uint32_t blink_ms
+) {
+    if (ctrl == NULL || hal == NULL || hal->write_pin == NULL || hal->delay_ms == NULL) {
+        return false;
+    }
+
+    ctrl->hal = hal;
+    ctrl->led_pin = led_pin;
+    ctrl->blink_ms = blink_ms;
+    ctrl->led_on = false;
+    ctrl->ticks = 0U;
+
+    ctrl->hal->write_pin(ctrl->hal->ctx, ctrl->led_pin, HAL_PIN_LOW);
+    return true;
+}
+
+bool app_controller_tick(app_controller_t *ctrl) {
+    if (ctrl == NULL || ctrl->hal == NULL) {
+        return false;
+    }
+
+    ctrl->led_on = !ctrl->led_on;
+    ctrl->hal->write_pin(
+        ctrl->hal->ctx,
+        ctrl->led_pin,
+        ctrl->led_on ? HAL_PIN_HIGH : HAL_PIN_LOW
+    );
+    ctrl->hal->delay_ms(ctrl->hal->ctx, ctrl->blink_ms);
+    ctrl->ticks += 1U;
+    return true;
+}

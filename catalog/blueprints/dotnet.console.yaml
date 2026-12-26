@@ -1,0 +1,48 @@
+kind: blueprint
+id: dotnet.console
+displayName: .NET Console Application
+stack: dotnet
+category: cli
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Çözüm (.sln), src/tests ayrımı, komut yapısı ve xUnit testleriyle eksiksiz .NET Konsol Uygulaması iskeleti."
+  en: "Complete .NET Console Application solution with .sln, src/tests layout, command handler, and xUnit tests."
+options:
+  - name: tfm
+    label: Target framework
+    default: net10.0
+    choices:
+      - net10.0
+      - net8.0
+    required: true
+packageTarget:
+  file: "src/{{ project_pascal }}/{{ project_pascal }}.csproj"
+  format: csproj
+  versionOption: tfm
+requiredTools:
+  - dotnet
+defaultFeatures: []
+files:
+  - template: blueprints/dotnet.console/Solution.sln.sbn
+    target: "{{ project_pascal }}.sln"
+  - template: blueprints/dotnet.webapi/Directory.Build.props.sbn
+    target: Directory.Build.props
+  - template: blueprints/dotnet.webapi/editorconfig.sbn
+    target: .editorconfig
+  - template: blueprints/dotnet.webapi/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/dotnet.console/README.md.sbn
+    target: README.md
+  - template: blueprints/dotnet.console/Project.csproj.sbn
+    target: "src/{{ project_pascal }}/{{ project_pascal }}.csproj"
+  - template: blueprints/dotnet.console/Program.cs.sbn
+    target: "src/{{ project_pascal }}/Program.cs"
+  - template: blueprints/dotnet.console/Commands/GreetCommand.cs.sbn
+    target: "src/{{ project_pascal }}/Commands/GreetCommand.cs"
+  - template: blueprints/dotnet.console/appsettings.json.sbn
+    target: "src/{{ project_pascal }}/appsettings.json"
+  - template: blueprints/dotnet.console/Tests.csproj.sbn
+    target: "tests/{{ project_pascal }}.Tests/{{ project_pascal }}.Tests.csproj"
+  - template: blueprints/dotnet.console/Tests/GreetCommandTests.cs.sbn
+    target: "tests/{{ project_pascal }}.Tests/GreetCommandTests.cs"

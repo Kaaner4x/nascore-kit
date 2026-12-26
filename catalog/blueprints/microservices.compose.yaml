@@ -1,0 +1,50 @@
+kind: blueprint
+id: microservices.compose
+displayName: Microservices Docker Compose
+stack: microservices
+category: microservices
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Nginx API Gateway, users/orders servisleri, sağlık kontrolleri ve paylaşımlı docker-compose.yml içeren mikroservis başlangıç şablonu."
+  en: "Multi-service starter with Nginx API Gateway, users and orders services, health checks, and shared docker-compose.yml."
+options:
+  - name: gateway_port
+    label: API Gateway port
+    default: "8080"
+    required: true
+  - name: node_version
+    label: Node.js version
+    default: "22"
+    choices:
+      - "22"
+      - "20"
+    required: true
+requiredTools:
+  - docker
+defaultFeatures: []
+files:
+  - template: blueprints/microservices.compose/docker-compose.yml.sbn
+    target: docker-compose.yml
+  - template: blueprints/microservices.compose/env.example.sbn
+    target: .env.example
+  - template: blueprints/microservices.compose/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/microservices.compose/README.md.sbn
+    target: README.md
+  - template: blueprints/microservices.compose/services/gateway/Dockerfile.sbn
+    target: services/gateway/Dockerfile
+  - template: blueprints/microservices.compose/services/gateway/nginx.conf.sbn
+    target: services/gateway/nginx.conf
+  - template: blueprints/microservices.compose/services/users/Dockerfile.sbn
+    target: services/users/Dockerfile
+  - template: blueprints/microservices.compose/services/users/package.json.sbn
+    target: services/users/package.json
+  - template: blueprints/microservices.compose/services/users/src/index.mjs.sbn
+    target: services/users/src/index.mjs
+  - template: blueprints/microservices.compose/services/orders/Dockerfile.sbn
+    target: services/orders/Dockerfile
+  - template: blueprints/microservices.compose/services/orders/package.json.sbn
+    target: services/orders/package.json
+  - template: blueprints/microservices.compose/services/orders/src/index.mjs.sbn
+    target: services/orders/src/index.mjs

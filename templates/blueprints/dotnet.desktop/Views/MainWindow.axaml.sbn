@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:{{ project_pascal }}.Desktop.ViewModels"
+        x:Class="{{ project_pascal }}.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Width="720"
+        Height="440"
+        Title="{{ project_name }}">
+  <StackPanel Margin="32" Spacing="16" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <TextBlock Text="{Binding Greeting}" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+    <TextBlock Text="{Binding ClickSummary}" FontSize="14" HorizontalAlignment="Center" />
+    <Button Content="Increment Counter" Command="{Binding IncrementCommand}" HorizontalAlignment="Center" />
+  </StackPanel>
+</Window>

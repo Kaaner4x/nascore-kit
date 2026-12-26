@@ -1,0 +1,51 @@
+kind: blueprint
+id: python.fastapi
+displayName: Python FastAPI Service
+stack: python
+category: backend
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "FastAPI, Pydantic v2 şemaları, pyproject.toml, ortam ayarları ve pytest + TestClient testleriyle Python API servisi."
+  en: "Complete FastAPI service with Pydantic v2 schemas, pyproject.toml, settings loader, and pytest + TestClient tests."
+options:
+  - name: python_version
+    label: Python version
+    default: "3.12"
+    choices:
+      - "3.13"
+      - "3.12"
+      - "3.11"
+    required: true
+  - name: port
+    label: HTTP port
+    default: "8000"
+    required: true
+requiredTools:
+  - python
+defaultFeatures: []
+files:
+  - template: blueprints/python.fastapi/pyproject.toml.sbn
+    target: pyproject.toml
+  - template: blueprints/python.fastapi/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/python.fastapi/.env.example.sbn
+    target: .env.example
+  - template: blueprints/python.fastapi/README.md.sbn
+    target: README.md
+  - template: blueprints/python.fastapi/src/pkg/__init__.py.sbn
+    target: "src/{{ project_snake }}/__init__.py"
+  - template: blueprints/python.fastapi/src/pkg/config.py.sbn
+    target: "src/{{ project_snake }}/config.py"
+  - template: blueprints/python.fastapi/src/pkg/schemas.py.sbn
+    target: "src/{{ project_snake }}/schemas.py"
+  - template: blueprints/python.fastapi/src/pkg/routes/__init__.py.sbn
+    target: "src/{{ project_snake }}/routes/__init__.py"
+  - template: blueprints/python.fastapi/src/pkg/routes/health.py.sbn
+    target: "src/{{ project_snake }}/routes/health.py"
+  - template: blueprints/python.fastapi/src/pkg/routes/items.py.sbn
+    target: "src/{{ project_snake }}/routes/items.py"
+  - template: blueprints/python.fastapi/src/pkg/main.py.sbn
+    target: "src/{{ project_snake }}/main.py"
+  - template: blueprints/python.fastapi/tests/test_api.py.sbn
+    target: tests/test_api.py

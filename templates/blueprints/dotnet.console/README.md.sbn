@@ -1,0 +1,12 @@
+# {{ project_name }}
+
+.NET Console Application generated with **NascoreKit** (`dotnet.console`, `{{ tfm }}`).
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project src/{{ project_pascal }} -- World
+```

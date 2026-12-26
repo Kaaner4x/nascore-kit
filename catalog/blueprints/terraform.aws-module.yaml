@@ -1,0 +1,43 @@
+kind: blueprint
+id: terraform.aws-module
+displayName: Terraform AWS Module
+stack: terraform
+category: iac
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "S3 kaynakları, değişken doğrulamaları, örnek kullanım ve Terraform native testleriyle yeniden kullanılabilir AWS modülü."
+  en: "Reusable AWS Terraform module with S3 resources, variable validations, usage example, and native Terraform tests."
+options:
+  - name: terraform_version
+    label: Terraform version
+    default: "1.10"
+    choices:
+      - "1.10"
+      - "1.9"
+      - "1.8"
+    required: true
+  - name: aws_region
+    label: Default AWS region
+    default: "eu-central-1"
+    required: true
+requiredTools:
+  - terraform
+defaultFeatures: []
+files:
+  - template: blueprints/terraform.aws-module/versions.tf.sbn
+    target: versions.tf
+  - template: blueprints/terraform.aws-module/variables.tf.sbn
+    target: variables.tf
+  - template: blueprints/terraform.aws-module/main.tf.sbn
+    target: main.tf
+  - template: blueprints/terraform.aws-module/outputs.tf.sbn
+    target: outputs.tf
+  - template: blueprints/terraform.aws-module/examples/basic/main.tf.sbn
+    target: examples/basic/main.tf
+  - template: blueprints/terraform.aws-module/tests/basic.tftest.hcl.sbn
+    target: tests/basic.tftest.hcl
+  - template: blueprints/terraform.aws-module/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/terraform.aws-module/README.md.sbn
+    target: README.md

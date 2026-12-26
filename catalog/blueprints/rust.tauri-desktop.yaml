@@ -1,0 +1,60 @@
+kind: blueprint
+id: rust.tauri-desktop
+displayName: Rust Desktop App (Tauri)
+stack: rust
+category: desktop
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Vite + TypeScript arayüzü, Tauri v2 IPC komutları, capabilities yapılandırması ve Rust çekirdek testleriyle masaüstü uygulaması."
+  en: "Complete Tauri v2 desktop app with Vite + TypeScript frontend, IPC commands, capabilities config, and Rust backend unit tests."
+options:
+  - name: rust_edition
+    label: Rust edition
+    default: "2024"
+    choices:
+      - "2024"
+      - "2021"
+    required: true
+  - name: port
+    label: Frontend dev server port
+    default: "1420"
+    required: true
+packageTarget:
+  file: src-tauri/Cargo.toml
+  format: cargo-toml
+requiredTools:
+  - cargo
+  - rustc
+  - node
+  - npm
+defaultFeatures: []
+files:
+  - template: blueprints/rust.tauri-desktop/package.json.sbn
+    target: package.json
+  - template: blueprints/rust.tauri-desktop/tsconfig.json.sbn
+    target: tsconfig.json
+  - template: blueprints/rust.tauri-desktop/vite.config.ts.sbn
+    target: vite.config.ts
+  - template: blueprints/rust.tauri-desktop/index.html.sbn
+    target: index.html
+  - template: blueprints/rust.tauri-desktop/src/main.ts.sbn
+    target: src/main.ts
+  - template: blueprints/rust.tauri-desktop/src/styles.css.sbn
+    target: src/styles.css
+  - template: blueprints/rust.tauri-desktop/src-tauri/Cargo.toml.sbn
+    target: src-tauri/Cargo.toml
+  - template: blueprints/rust.tauri-desktop/src-tauri/build.rs.sbn
+    target: src-tauri/build.rs
+  - template: blueprints/rust.tauri-desktop/src-tauri/tauri.conf.json.sbn
+    target: src-tauri/tauri.conf.json
+  - template: blueprints/rust.tauri-desktop/src-tauri/capabilities/default.json.sbn
+    target: src-tauri/capabilities/default.json
+  - template: blueprints/rust.tauri-desktop/src-tauri/src/main.rs.sbn
+    target: src-tauri/src/main.rs
+  - template: blueprints/rust.tauri-desktop/src-tauri/src/lib.rs.sbn
+    target: src-tauri/src/lib.rs
+  - template: blueprints/rust.tauri-desktop/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/rust.tauri-desktop/README.md.sbn
+    target: README.md

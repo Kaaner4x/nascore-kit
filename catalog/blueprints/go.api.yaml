@@ -1,0 +1,46 @@
+kind: blueprint
+id: go.api
+displayName: Go REST API
+stack: go
+category: backend
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Standart kütüphane net/http yönlendiricisi, graceful shutdown, yapılandırma ve httptest testleriyle Go REST API."
+  en: "Idiomatic Go REST API with stdlib net/http routing, graceful shutdown, config loader, and httptest suite."
+options:
+  - name: go_version
+    label: Go version
+    default: "1.24"
+    choices:
+      - "1.24"
+      - "1.23"
+    required: true
+  - name: port
+    label: HTTP port
+    default: "8080"
+    required: true
+  - name: module_prefix
+    label: Go module prefix
+    default: github.com/example
+    required: true
+requiredTools:
+  - go
+defaultFeatures: []
+files:
+  - template: blueprints/go.api/go.mod.sbn
+    target: go.mod
+  - template: blueprints/go.api/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/go.api/.env.example.sbn
+    target: .env.example
+  - template: blueprints/go.api/README.md.sbn
+    target: README.md
+  - template: blueprints/go.api/cmd/server/main.go.sbn
+    target: cmd/server/main.go
+  - template: blueprints/go.api/internal/config/config.go.sbn
+    target: internal/config/config.go
+  - template: blueprints/go.api/internal/httpapi/server.go.sbn
+    target: internal/httpapi/server.go
+  - template: blueprints/go.api/internal/httpapi/server_test.go.sbn
+    target: internal/httpapi/server_test.go

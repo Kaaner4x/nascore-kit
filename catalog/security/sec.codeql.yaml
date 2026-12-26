@@ -1,0 +1,41 @@
+kind: feature
+id: sec.codeql
+category: security
+displayName: GitHub CodeQL
+tier: core
+lastReviewed: "2026-12-26"
+blueprints: []
+stacks: []
+summary:
+  tr: "Herhangi bir stack için haftalık ve PR tabanlı GitHub CodeQL statik güvenlik taraması workflow'u ekler."
+  en: "Adds a GitHub CodeQL static security analysis workflow tailored to the project stack."
+whenToUse:
+  en:
+    - "Automating SAST vulnerability scanning on pushes, pull requests, and weekly schedules"
+    - "Enforcing baseline security checks in GitHub repositories"
+  tr:
+    - "Push, pull request ve haftalık periyotlarda otomatik SAST güvenlik taraması çalıştırmak"
+    - "GitHub repolarında temel güvenlik kontrollerini zorunlu kılmak"
+pros:
+  en:
+    - "Universal feature compatible with every blueprint"
+    - "Automatically selects CodeQL language based on the blueprint stack"
+  tr:
+    - "Tüm blueprint'lerle uyumlu evrensel özellik"
+    - "Blueprint stack'ine göre CodeQL dilini otomatik seçer"
+cons:
+  en:
+    - "Requires GitHub Actions and GitHub Advanced Security for private repositories"
+  tr:
+    - "Özel repolar için GitHub Actions ve GitHub Advanced Security gerektirir"
+requires: []
+conflicts: []
+suggests:
+  - mod.github-actions
+alternatives: []
+packages: []
+files:
+  - template: features/sec.codeql/codeql.yml.sbn
+    target: .github/workflows/codeql.yml
+patches: []
+jsonMerges: []

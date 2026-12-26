@@ -1,0 +1,72 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: ["--unsafe"]
+{%- if stack == "k8s" %}
+        exclude: ^templates/
+{%- endif %}
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key
+{%- if stack == "python" or stack == "security" %}
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.9
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+      - id: ruff-format
+{%- if stack == "security" %}
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.8.3
+    hooks:
+      - id: bandit
+        args: ["-c", "pyproject.toml", "-r", "src"]
+        pass_filenames: false
+        additional_dependencies: ["bandit[toml]"]
+{%- endif %}
+{%- elif stack == "terraform" %}
+
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.97.4
+    hooks:
+      - id: terraform_fmt
+      - id: terraform_validate
+{%- elif stack == "rust" %}
+
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+{%- if blueprint == "rust.tauri-desktop" %}
+        entry: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+{%- else %}
+        entry: cargo fmt --all -- --check
+{%- endif %}
+        language: system
+        types: [rust]
+        pass_filenames: false
+{%- elif stack == "go" %}
+
+  - repo: local
+    hooks:
+      - id: gofmt
+        name: gofmt
+        entry: gofmt -w
+        language: system
+        types: [go]
+{%- elif stack == "dotnet" %}
+
+  - repo: local
+    hooks:
+      - id: dotnet-format
+        name: dotnet format
+        entry: dotnet format --verify-no-changes
+        language: system
+        pass_filenames: false
+{%- endif %}

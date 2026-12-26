@@ -1,0 +1,232 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .env.example ===
+APP_NAME=Analytics API
+APP_HOST=0.0.0.0
+APP_PORT=8000
+
+=== FILE: .gitignore ===
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+.env
+.env.local
+
+=== FILE: README.md ===
+# Analytics API
+
+FastAPI service targeting Python 3.12 with `pyproject.toml`, Pydantic v2 schemas, and `pytest`.
+
+## Setup
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
+## Running
+
+```bash
+uvicorn analytics_api.main:app --reload --port 8000
+```
+
+## Endpoints
+
+- `GET /health` — Service health probe
+- `GET /api/v1/items` — List items
+- `POST /api/v1/items` — Create an item (`{"name": "example"}`)
+
+## Testing
+
+```bash
+pytest
+```
+
+=== FILE: docker-compose.yml ===
+services:
+  analytics-api:
+    container_name: analytics-api
+    restart: unless-stopped
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "python.fastapi",
+  "projectName": "Analytics API",
+  "options": {
+    "port": "8000",
+    "python_version": "3.12"
+  },
+  "features": [
+    "mod.docker"
+  ]
+}
+
+=== FILE: pyproject.toml ===
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "analytics-api"
+version = "0.1.0"
+description = "Analytics API FastAPI service"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1.0",
+  "pydantic-settings>=2.7,<3.0",
+  "uvicorn[standard]>=0.34,<1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx>=0.28,<1.0",
+  "pytest>=8.3,<9.0",
+  "ruff>=0.9,<1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/analytics_api"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+=== FILE: src/analytics_api/__init__.py ===
+__version__ = "0.1.0"
+
+=== FILE: src/analytics_api/config.py ===
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = "Analytics API"
+    service_slug: str = "analytics-api"
+    app_host: str = "0.0.0.0"
+    app_port: int = 8000
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+settings = Settings()
+
+=== FILE: src/analytics_api/main.py ===
+from fastapi import FastAPI
+
+from analytics_api.config import settings
+from analytics_api.routes import health_router, items_router
+
+
+def create_app() -> FastAPI:
+    application = FastAPI(title=settings.app_name, version="0.1.0")
+    application.state.items = []
+    application.include_router(health_router)
+    application.include_router(items_router)
+    return application
+
+
+app = create_app()
+
+=== FILE: src/analytics_api/routes/__init__.py ===
+from .health import router as health_router
+from .items import router as items_router
+
+__all__ = ["health_router", "items_router"]
+
+=== FILE: src/analytics_api/routes/health.py ===
+from fastapi import APIRouter
+
+from analytics_api.config import settings
+from analytics_api.schemas import HealthResponse
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health", response_model=HealthResponse)
+def health_check() -> HealthResponse:
+    return HealthResponse(status="ok", service=settings.service_slug)
+
+=== FILE: src/analytics_api/routes/items.py ===
+from fastapi import APIRouter, HTTPException, Request, status
+
+from analytics_api.schemas import Item, ItemCreate
+
+router = APIRouter(prefix="/api/v1/items", tags=["items"])
+
+
+@router.get("", response_model=list[Item])
+def list_items(request: Request) -> list[Item]:
+    return list(request.app.state.items)
+
+
+@router.post("", response_model=Item, status_code=status.HTTP_201_CREATED)
+def create_item(payload: ItemCreate, request: Request) -> Item:
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="item name cannot be blank",
+        )
+    items: list[Item] = request.app.state.items
+    item = Item(id=len(items) + 1, name=name)
+    items.append(item)
+    return item
+
+=== FILE: src/analytics_api/schemas.py ===
+from pydantic import BaseModel, Field
+
+
+class HealthResponse(BaseModel):
+    status: str
+    service: str
+
+
+class ItemCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+
+
+class Item(BaseModel):
+    id: int
+    name: str
+
+=== FILE: tests/test_api.py ===
+from fastapi.testclient import TestClient
+
+from analytics_api.main import create_app
+
+
+def test_health_endpoint() -> None:
+    client = TestClient(create_app())
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "analytics-api"}
+
+
+def test_create_and_list_items() -> None:
+    client = TestClient(create_app())
+
+    created = client.post("/api/v1/items", json={"name": "Starter Item"})
+    assert created.status_code == 201
+    assert created.json() == {"id": 1, "name": "Starter Item"}
+
+    listed = client.get("/api/v1/items")
+    assert listed.status_code == 200
+    assert listed.json() == [{"id": 1, "name": "Starter Item"}]
+
+
+def test_rejects_blank_item_name() -> None:
+    client = TestClient(create_app())
+    response = client.post("/api/v1/items", json={"name": "   "})
+    assert response.status_code == 400

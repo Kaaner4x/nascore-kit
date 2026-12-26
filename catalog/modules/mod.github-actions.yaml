@@ -1,0 +1,42 @@
+kind: feature
+id: mod.github-actions
+category: modules
+displayName: GitHub Actions CI
+tier: core
+lastReviewed: "2026-12-26"
+blueprints: []
+stacks: []
+summary:
+  tr: "Seçilen stack'e uygun derleme, lint ve test adımlarını içeren evrensel GitHub Actions CI workflow'u ekler."
+  en: "Adds a stack-aware GitHub Actions CI workflow with build, lint, and test steps."
+whenToUse:
+  en:
+    - "Running automated builds, linting, and tests on every push and pull request"
+    - "Standardizing CI pipelines across multi-stack repositories"
+  tr:
+    - "Her push ve pull request'te otomatik derleme, lint ve test çalıştırmak"
+    - "Çoklu stack projelerinde CI süreçlerini standartlaştırmak"
+pros:
+  en:
+    - "Works out of the box with every Nascore stack"
+    - "Tailors toolchain setup and commands to the blueprint stack"
+  tr:
+    - "Tüm Nascore stack'leriyle kutudan çıktığı gibi çalışır"
+    - "Araç zinciri kurulumunu ve komutları stack'e göre uyarlar"
+cons:
+  en:
+    - "Targeted at GitHub Actions; other CI providers need manual adaptation"
+  tr:
+    - "GitHub Actions hedeflidir; diğer CI sistemleri için uyarlama gerekir"
+requires: []
+conflicts: []
+suggests:
+  - sec.codeql
+  - mod.pre-commit
+alternatives: []
+packages: []
+files:
+  - template: features/mod.github-actions/ci.yml.sbn
+    target: .github/workflows/ci.yml
+patches: []
+jsonMerges: []

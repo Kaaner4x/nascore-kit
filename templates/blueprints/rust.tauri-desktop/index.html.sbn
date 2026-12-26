@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ project_name | e }}</title>
+  </head>
+  <body>
+    <main id="app" class="container">
+      <h1>{{ project_name | e }}</h1>
+      <p class="subtitle">Cross-platform desktop application powered by Tauri and Rust.</p>
+      <form id="greet-form" class="row">
+        <input id="greet-input" type="text" placeholder="Enter your name..." autocomplete="off" />
+        <button type="submit">Greet</button>
+      </form>
+      <p id="greet-msg" class="message" aria-live="polite"></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

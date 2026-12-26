@@ -1,0 +1,7 @@
+{% raw %}Release {{ .Release.Name }} has been deployed.
+
+Check pod status:
+  kubectl --namespace {{ .Release.Namespace }} get pods -l "app.kubernetes.io/name={{ include "{% endraw %}{{ project_slug }}{% raw %}.name" . }},app.kubernetes.io/instance={{ .Release.Name }}"
+
+Port-forward to local machine:
+  kubectl --namespace {{ .Release.Namespace }} port-forward svc/{{ include "{% endraw %}{{ project_slug }}{% raw %}.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}{% endraw %}

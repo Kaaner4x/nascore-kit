@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+TestResults/
+coverage/
+appsettings.*.local.json
+.env
+.env.*
+!.env.example

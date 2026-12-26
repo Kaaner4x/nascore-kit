@@ -1,0 +1,18 @@
+using {{ project_pascal }}.Desktop.ViewModels;
+using Xunit;
+
+namespace {{ project_pascal }}.Desktop.Tests;
+
+public sealed class MainWindowViewModelTests
+{
+    [Fact]
+    public void IncrementCommand_UpdatesCountAndSummary()
+    {
+        var vm = new MainWindowViewModel();
+
+        vm.IncrementCommand.Execute(null);
+
+        Assert.Equal(1, vm.ClickCount);
+        Assert.Equal("Clicked 1 time(s).", vm.ClickSummary);
+    }
+}

@@ -1,0 +1,42 @@
+const APP_NAME: &str = {{ project_name | tojson }};
+
+#[must_use]
+pub fn format_greeting(name: &str, uppercase: bool) -> String {
+    let trimmed = name.trim();
+    let target = if trimmed.is_empty() { "World" } else { trimmed };
+    let message = format!("Hello, {target} from {APP_NAME}!");
+    if uppercase {
+        message.to_uppercase()
+    } else {
+        message
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_NAME, format_greeting};
+
+    #[test]
+    fn formats_default_greeting() {
+        assert_eq!(
+            format_greeting("Ada", false),
+            format!("Hello, Ada from {APP_NAME}!")
+        );
+    }
+
+    #[test]
+    fn formats_uppercase_greeting() {
+        assert_eq!(
+            format_greeting("Ada", true),
+            format!("Hello, Ada from {APP_NAME}!").to_uppercase()
+        );
+    }
+
+    #[test]
+    fn falls_back_to_world_when_blank() {
+        assert_eq!(
+            format_greeting("   ", false),
+            format!("Hello, World from {APP_NAME}!")
+        );
+    }
+}

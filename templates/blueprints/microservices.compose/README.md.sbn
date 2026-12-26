@@ -1,0 +1,16 @@
+# {{ project_name }}
+
+Microservices stack with Nginx API Gateway, Users Service, and Orders Service generated with Nascore.
+
+## Run Locally
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+## Endpoints
+
+- Gateway health: `http://localhost:{{ gateway_port }}/health`
+- Users API: `http://localhost:{{ gateway_port }}/api/users`
+- Orders API: `http://localhost:{{ gateway_port }}/api/orders`

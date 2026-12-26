@@ -1,0 +1,28 @@
+# {{ project_name }}
+
+Reusable AWS Terraform module generated with Nascore.
+
+## Requirements
+
+- Terraform `>= {{ terraform_version }}`
+- AWS provider `~> 5.0`
+
+## Usage
+
+```hcl
+module "{{ project_snake }}" {
+  source = "."
+
+  name_prefix = "{{ project_slug }}"
+  environment = "dev"
+}
+```
+
+## Validation & Tests
+
+```bash
+terraform fmt -check -recursive
+terraform init -backend=false
+terraform validate
+terraform test
+```

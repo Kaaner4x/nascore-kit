@@ -1,0 +1,34 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Windows.Input;
+
+namespace {{ project_pascal }}.ViewModels;
+
+public sealed class MainViewModel : INotifyPropertyChanged
+{
+    private int _count;
+
+    public MainViewModel()
+    {
+        IncrementCommand = new Command(Increment);
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Title => "{{ project_name }}";
+
+    public string CounterLabel => _count == 0
+        ? "Welcome to your .NET MAUI app."
+        : $"Tapped {_count} time(s).";
+
+    public ICommand IncrementCommand { get; }
+
+    private void Increment()
+    {
+        _count++;
+        OnPropertyChanged(nameof(CounterLabel));
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+}

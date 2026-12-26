@@ -1,0 +1,18 @@
+# {{ project_name }}
+
+.NET MAUI cross-platform application generated with **NascoreKit** (`dotnet.maui`, `{{ tfm }}`).
+
+## Prerequisites
+
+Install the .NET MAUI workload:
+
+```bash
+dotnet workload install maui
+```
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build src/{{ project_pascal }}/{{ project_pascal }}.csproj -f {{ tfm }}-windows10.0.19041.0
+```

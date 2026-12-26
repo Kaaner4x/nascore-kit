@@ -1,0 +1,7 @@
+kind: stack
+id: k8s
+displayName: Kubernetes
+order: 90
+summary:
+  en: "Production-ready Kubernetes Helm v3 charts with probes, ingress, and autoscaling."
+  tr: "Health probe, ingress ve otomatik ölçekleme içeren üretime hazır Kubernetes Helm v3 chart'ları."

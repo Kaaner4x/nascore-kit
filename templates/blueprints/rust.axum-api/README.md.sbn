@@ -1,0 +1,23 @@
+# {{ project_name }}
+
+HTTP API built with Rust (edition {{ rust_edition }}) and Axum.
+
+## Getting Started
+
+```bash
+cargo run
+```
+
+The server listens on `http://localhost:{{ port }}` by default.
+
+## Endpoints
+
+- `GET /health` — Service health probe
+- `GET /api/v1/items` — List items
+- `POST /api/v1/items` — Create an item (`{"name": "example"}`)
+
+## Testing
+
+```bash
+cargo test
+```

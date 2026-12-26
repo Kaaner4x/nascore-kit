@@ -1,0 +1,17 @@
+# {{ project_name }}
+
+Command-line tool written in Go {{ go_version }}.
+
+## Usage
+
+```bash
+go run ./cmd/{{ project_slug }} greet -name World
+go run ./cmd/{{ project_slug }} greet -name World -upper
+go run ./cmd/{{ project_slug }} version
+```
+
+## Testing
+
+```bash
+go test ./...
+```

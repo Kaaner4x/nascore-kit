@@ -1,0 +1,15 @@
+from pydantic import BaseModel, Field
+
+
+class HealthResponse(BaseModel):
+    status: str
+    service: str
+
+
+class ItemCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+
+
+class Item(BaseModel):
+    id: int
+    name: str

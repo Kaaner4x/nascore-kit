@@ -1,12 +1,12 @@
-namespace {{ project_name }}.Auth;
+namespace {{ project_pascal }}.Api.Auth;
 
 public sealed class JwtOptions
 {
     public const string SectionName = "Jwt";
 
-    public string Issuer { get; set; } = "{{ project_name }}";
-    public string Audience { get; set; } = "{{ project_name }}";
+    public string Issuer { get; set; } = "{{ project_pascal }}";
+    public string Audience { get; set; } = "{{ project_pascal }}";
 
-    /// <summary>Gizli anahtar. Repoya yazmayın: dotnet user-secrets set "Jwt:Key" "..."</summary>
+    /// <summary>Secret key. Do not commit to source control: dotnet user-secrets set "Jwt:Key" "..."</summary>
     public string Key { get; set; } = string.Empty;
 }

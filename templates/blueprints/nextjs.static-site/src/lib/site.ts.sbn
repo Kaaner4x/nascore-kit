@@ -1,0 +1,5 @@
+export const siteConfig = {
+  name: "{{ project_name }}",
+  slug: "{{ project_slug }}",
+  description: "{{ project_name }} — statically exported Next.js site.",
+} as const;

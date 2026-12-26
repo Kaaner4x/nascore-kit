@@ -48,6 +48,9 @@ pub enum CatalogError {
 
     #[error("duplicate blueprint id: {0}")]
     DuplicateBlueprintId(String),
+
+    #[error("duplicate stack id: {0}")]
+    DuplicateStackId(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,6 +179,7 @@ pub struct FeatureDefinition {
     pub last_reviewed: Option<String>,
     pub blueprints: Vec<String>,
     pub stacks: Vec<String>,
+    pub exclude_blueprints: Vec<String>,
     pub summary: BTreeMap<String, String>,
     pub when_to_use: BTreeMap<String, Vec<String>>,
     pub pros: BTreeMap<String, Vec<String>>,
@@ -201,6 +205,7 @@ impl FeatureDefinition {
             last_reviewed: None,
             blueprints: Vec::new(),
             stacks: Vec::new(),
+            exclude_blueprints: Vec::new(),
             summary: BTreeMap::new(),
             when_to_use: BTreeMap::new(),
             pros: BTreeMap::new(),
@@ -223,12 +228,83 @@ impl FeatureDefinition {
 
     #[must_use]
     pub fn supports_blueprint(&self, blueprint: &BlueprintDefinition) -> bool {
+        if self.exclude_blueprints.iter().any(|b| b == &blueprint.id) {
+            return false;
+        }
         if self.is_universal() {
             return true;
         }
         self.blueprints.iter().any(|b| b == &blueprint.id)
             || self.stacks.iter().any(|s| s == &blueprint.stack)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StackDefinition {
+    pub id: String,
+    pub display_name: String,
+    pub order: u32,
+    pub summary: BTreeMap<String, String>,
+}
+
+impl StackDefinition {
+    #[must_use]
+    pub fn minimal(id: impl Into<String>, display_name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            display_name: display_name.into(),
+            order: 100,
+            summary: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StackRegistry {
+    stacks: BTreeMap<String, StackDefinition>,
+}
+
+impl StackRegistry {
+    pub fn new(items: impl IntoIterator<Item = StackDefinition>) -> Result<Self, CatalogError> {
+        let mut stacks = BTreeMap::new();
+        for item in items {
+            if stacks.contains_key(&item.id) {
+                return Err(CatalogError::DuplicateStackId(item.id));
+            }
+            stacks.insert(item.id.clone(), item);
+        }
+        Ok(Self { stacks })
+    }
+
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<&StackDefinition> {
+        self.stacks.get(id)
+    }
+
+    #[must_use]
+    pub fn all(&self) -> Vec<&StackDefinition> {
+        let mut items: Vec<&StackDefinition> = self.stacks.values().collect();
+        items.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
+        items
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.stacks.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.stacks.is_empty()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct StackGroup<'a> {
+    pub id: &'a str,
+    pub display_name: &'a str,
+    pub summary: Option<&'a str>,
+    pub blueprints: Vec<&'a BlueprintDefinition>,
 }
 
 #[derive(Debug, Clone)]
@@ -313,6 +389,7 @@ impl FeatureRegistry {
 
 #[derive(Debug, Clone)]
 pub struct Catalog {
+    pub stacks: StackRegistry,
     pub blueprints: BlueprintRegistry,
     pub features: FeatureRegistry,
 }
@@ -322,7 +399,16 @@ impl Catalog {
         blueprints: impl IntoIterator<Item = BlueprintDefinition>,
         features: impl IntoIterator<Item = FeatureDefinition>,
     ) -> Result<Self, CatalogError> {
+        Self::with_stacks(std::iter::empty(), blueprints, features)
+    }
+
+    pub fn with_stacks(
+        stacks: impl IntoIterator<Item = StackDefinition>,
+        blueprints: impl IntoIterator<Item = BlueprintDefinition>,
+        features: impl IntoIterator<Item = FeatureDefinition>,
+    ) -> Result<Self, CatalogError> {
         Ok(Self {
+            stacks: StackRegistry::new(stacks)?,
             blueprints: BlueprintRegistry::new(blueprints)?,
             features: FeatureRegistry::new(features)?,
         })
@@ -343,9 +429,67 @@ impl Catalog {
             .filter(|f| f.supports_blueprint(blueprint))
             .collect()
     }
+
+    #[must_use]
+    pub fn blueprints_for_stack(&self, stack_id: &str) -> Vec<&BlueprintDefinition> {
+        self.blueprints
+            .all()
+            .into_iter()
+            .filter(|bp| bp.stack == stack_id)
+            .collect()
+    }
+
+    #[must_use]
+    pub fn find_blueprint_by_stack_and_type(
+        &self,
+        stack_id: &str,
+        type_id: &str,
+    ) -> Option<&BlueprintDefinition> {
+        let qualified = format!("{stack_id}.{type_id}");
+        self.blueprints
+            .all()
+            .into_iter()
+            .find(|bp| bp.stack == stack_id && (bp.id == type_id || bp.id == qualified))
+    }
+
+    #[must_use]
+    pub fn stack_groups(&self) -> Vec<StackGroup<'_>> {
+        let mut by_stack: BTreeMap<&str, Vec<&BlueprintDefinition>> = BTreeMap::new();
+        for bp in self.blueprints.all() {
+            by_stack.entry(bp.stack.as_str()).or_default().push(bp);
+        }
+
+        let mut groups = Vec::new();
+        for stack in self.stacks.all() {
+            if let Some(bps) = by_stack.remove(stack.id.as_str()) {
+                groups.push(StackGroup {
+                    id: stack.id.as_str(),
+                    display_name: stack.display_name.as_str(),
+                    summary: stack
+                        .summary
+                        .get("en")
+                        .or_else(|| stack.summary.get("tr"))
+                        .map(String::as_str),
+                    blueprints: bps,
+                });
+            }
+        }
+
+        for (stack_id, bps) in by_stack {
+            groups.push(StackGroup {
+                id: stack_id,
+                display_name: stack_id,
+                summary: None,
+                blueprints: bps,
+            });
+        }
+
+        groups
+    }
 }
 
 enum ManifestKind {
+    Stack,
     Blueprint,
     Feature,
 }
@@ -362,10 +506,14 @@ impl CatalogLoader {
             return Err(CatalogError::EmptyEmbeddedCatalog);
         }
 
+        let mut stacks = Vec::new();
         let mut blueprints = Vec::new();
         let mut features = Vec::new();
         for (path, content) in yaml_entries {
             match detect_manifest_kind(content, Path::new(&path), &path)? {
+                ManifestKind::Stack => {
+                    stacks.push(Self::parse_stack_yaml(content, &path)?);
+                }
                 ManifestKind::Blueprint => {
                     blueprints.push(Self::parse_blueprint_yaml(content, &path)?);
                 }
@@ -375,7 +523,7 @@ impl CatalogLoader {
             }
         }
 
-        Catalog::new(blueprints, features)
+        Catalog::with_stacks(stacks, blueprints, features)
     }
 
     pub fn load_catalog_from_directory(dir: &Path) -> Result<Catalog, CatalogError> {
@@ -387,6 +535,7 @@ impl CatalogLoader {
         collect_disk_yaml(dir, &mut paths)?;
         paths.sort();
 
+        let mut stacks = Vec::new();
         let mut blueprints = Vec::new();
         let mut features = Vec::new();
         for path in paths {
@@ -397,6 +546,9 @@ impl CatalogLoader {
             })?;
             let rel_path = path.strip_prefix(dir).unwrap_or(&path);
             match detect_manifest_kind(&text, rel_path, &source_name)? {
+                ManifestKind::Stack => {
+                    stacks.push(Self::parse_stack_yaml(&text, &source_name)?);
+                }
                 ManifestKind::Blueprint => {
                     blueprints.push(Self::parse_blueprint_yaml(&text, &source_name)?);
                 }
@@ -406,7 +558,7 @@ impl CatalogLoader {
             }
         }
 
-        Catalog::new(blueprints, features)
+        Catalog::with_stacks(stacks, blueprints, features)
     }
 
     pub fn load_embedded() -> Result<FeatureRegistry, CatalogError> {
@@ -415,6 +567,34 @@ impl CatalogLoader {
 
     pub fn load_from_directory(dir: &Path) -> Result<FeatureRegistry, CatalogError> {
         Ok(Self::load_catalog_from_directory(dir)?.features)
+    }
+
+    pub fn parse_stack_yaml(
+        yaml: &str,
+        source_name: &str,
+    ) -> Result<StackDefinition, CatalogError> {
+        if yaml.trim().is_empty() {
+            return Err(CatalogError::Parse {
+                source_name: source_name.to_string(),
+                message: "empty manifest".to_string(),
+            });
+        }
+
+        let dto: StackManifestDto =
+            serde_yml::from_str(yaml).map_err(|err| CatalogError::Parse {
+                source_name: source_name.to_string(),
+                message: err.to_string(),
+            })?;
+
+        let id = require_non_empty(dto.id, "id", "<unknown>", source_name)?;
+        let display_name = require_non_empty(dto.display_name, "displayName", &id, source_name)?;
+
+        Ok(StackDefinition {
+            id,
+            display_name,
+            order: dto.order.unwrap_or(100),
+            summary: dto.summary.unwrap_or_default(),
+        })
     }
 
     pub fn parse_blueprint_yaml(
@@ -612,6 +792,7 @@ impl CatalogLoader {
             last_reviewed: dto.last_reviewed,
             blueprints: dto.blueprints.unwrap_or_default(),
             stacks: dto.stacks.unwrap_or_default(),
+            exclude_blueprints: dto.exclude_blueprints.unwrap_or_default(),
             summary: dto.summary.unwrap_or_default(),
             when_to_use: dto.when_to_use.unwrap_or_default(),
             pros: dto.pros.unwrap_or_default(),
@@ -647,6 +828,7 @@ fn detect_manifest_kind(
         })?;
 
     match header.kind.as_deref().map(str::trim) {
+        Some("stack") => Ok(ManifestKind::Stack),
         Some("blueprint") => Ok(ManifestKind::Blueprint),
         Some("feature") => Ok(ManifestKind::Feature),
         Some(other) => Err(CatalogError::InvalidField {
@@ -655,10 +837,15 @@ fn detect_manifest_kind(
             source_name: source_name.to_string(),
         }),
         None => {
-            let in_blueprints_dir = path
+            if path
                 .components()
-                .any(|c| c.as_os_str().eq_ignore_ascii_case("blueprints"));
-            if in_blueprints_dir {
+                .any(|c| c.as_os_str().eq_ignore_ascii_case("stacks"))
+            {
+                Ok(ManifestKind::Stack)
+            } else if path
+                .components()
+                .any(|c| c.as_os_str().eq_ignore_ascii_case("blueprints"))
+            {
                 Ok(ManifestKind::Blueprint)
             } else {
                 Ok(ManifestKind::Feature)
@@ -730,6 +917,15 @@ struct ManifestHeaderDto {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct StackManifestDto {
+    id: Option<String>,
+    display_name: Option<String>,
+    order: Option<u32>,
+    summary: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct BlueprintManifestDto {
     id: Option<String>,
     display_name: Option<String>,
@@ -773,6 +969,7 @@ struct FeatureManifestDto {
     last_reviewed: Option<String>,
     blueprints: Option<Vec<String>>,
     stacks: Option<Vec<String>>,
+    exclude_blueprints: Option<Vec<String>>,
     summary: Option<BTreeMap<String, String>>,
     when_to_use: Option<BTreeMap<String, Vec<String>>>,
     pros: Option<BTreeMap<String, Vec<String>>>,
@@ -873,6 +1070,94 @@ mod tests {
 
         assert!(catalog.features.get("auth.cookie").is_some());
         assert!(catalog.features.get("mod.healthchecks").is_some());
+        assert!(catalog.features.get("sec.codeql").is_some());
+        assert!(catalog.features.get("mod.github-actions").is_some());
+        assert!(catalog.features.get("mod.pre-commit").is_some());
+
+        let expected_stacks = [
+            ("dotnet", 4),
+            ("nextjs", 2),
+            ("node", 1),
+            ("rust", 4),
+            ("go", 2),
+            ("embedded", 1),
+            ("python", 2),
+            ("terraform", 2),
+            ("k8s", 1),
+            ("microservices", 1),
+            ("security", 1),
+        ];
+        assert_eq!(catalog.stacks.len(), expected_stacks.len());
+        let stack_ids: Vec<&str> = catalog.stack_groups().into_iter().map(|g| g.id).collect();
+        let expected_ids: Vec<&str> = expected_stacks.iter().map(|(id, _)| *id).collect();
+        assert_eq!(stack_ids, expected_ids);
+        for (stack_id, expected_count) in expected_stacks {
+            assert_eq!(catalog.blueprints_for_stack(stack_id).len(), expected_count);
+        }
+
+        let lookups = [
+            ("dotnet", "webapi", "dotnet.webapi"),
+            ("dotnet", "dotnet.console", "dotnet.console"),
+            ("nextjs", "app-router", "nextjs.app-router"),
+            ("rust", "axum-api", "rust.axum-api"),
+            ("go", "api", "go.api"),
+            ("embedded", "c-cmake", "embedded.c-cmake"),
+            ("python", "fastapi", "python.fastapi"),
+            ("terraform", "aws-module", "terraform.aws-module"),
+            ("k8s", "helm-chart", "k8s.helm-chart"),
+            ("microservices", "compose", "microservices.compose"),
+            ("security", "python-scanner", "security.python-scanner"),
+        ];
+        for (stack, kind, expected_id) in lookups {
+            assert_eq!(
+                catalog
+                    .find_blueprint_by_stack_and_type(stack, kind)
+                    .map(|b| b.id.as_str()),
+                Some(expected_id)
+            );
+        }
+    }
+
+    #[test]
+    fn stack_registry_orders_by_order_then_id_and_rejects_duplicates() {
+        let mut s1 = StackDefinition::minimal("zeta", "Zeta");
+        s1.order = 20;
+        let mut s2 = StackDefinition::minimal("alpha", "Alpha");
+        s2.order = 10;
+        let mut s3 = StackDefinition::minimal("beta", "Beta");
+        s3.order = 20;
+
+        let reg = StackRegistry::new([s1, s2, s3]).expect("stack registry");
+        let ids: Vec<&str> = reg.all().into_iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, vec!["alpha", "beta", "zeta"]);
+
+        let dup = StackRegistry::new([
+            StackDefinition::minimal("dup", "One"),
+            StackDefinition::minimal("dup", "Two"),
+        ])
+        .unwrap_err();
+        assert!(matches!(dup, CatalogError::DuplicateStackId(id) if id == "dup"));
+    }
+
+    #[test]
+    fn parse_stack_yaml_validates_required_fields() {
+        let parsed = CatalogLoader::parse_stack_yaml(
+            "kind: stack\nid: rust\ndisplayName: Rust\norder: 15\n",
+            "<test>",
+        )
+        .expect("parse stack");
+        assert_eq!(parsed.id, "rust");
+        assert_eq!(parsed.display_name, "Rust");
+        assert_eq!(parsed.order, 15);
+
+        let err = CatalogLoader::parse_stack_yaml("kind: stack\nid: rust\n", "<test>").unwrap_err();
+        assert!(matches!(
+            err,
+            CatalogError::MissingField {
+                field: "displayName",
+                ..
+            }
+        ));
     }
 
     #[test]

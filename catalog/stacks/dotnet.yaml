@@ -1,0 +1,7 @@
+kind: stack
+id: dotnet
+displayName: .NET
+order: 10
+summary:
+  en: "Cross-platform .NET solutions for Web API, Console, Desktop, and MAUI."
+  tr: "Web API, Konsol, Masaüstü ve MAUI için çapraz platform .NET çözümleri."

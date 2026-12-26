@@ -1,0 +1,16 @@
+# {{ project_name }}
+
+Kubernetes Helm v3 chart generated with Nascore.
+
+## Lint & Render
+
+```bash
+helm lint .
+helm template {{ project_slug }} .
+```
+
+## Install
+
+```bash
+helm upgrade --install {{ project_slug }} . --namespace default
+```

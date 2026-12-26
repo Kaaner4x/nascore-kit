@@ -1,0 +1,7 @@
+kind: stack
+id: nextjs
+displayName: Next.js
+order: 20
+summary:
+  en: "Modern TypeScript React applications with App Router and Static Site Generation."
+  tr: "App Router ve Statik Site Üretimi ile modern TypeScript React uygulamaları."

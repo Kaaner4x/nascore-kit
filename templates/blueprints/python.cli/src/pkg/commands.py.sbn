@@ -1,0 +1,7 @@
+APP_NAME = {{ project_name | tojson }}
+
+
+def format_greeting(name: str, uppercase: bool = False) -> str:
+    target = name.strip() or "World"
+    message = f"Hello, {target} from {APP_NAME}!"
+    return message.upper() if uppercase else message

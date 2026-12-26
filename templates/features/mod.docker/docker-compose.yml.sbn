@@ -1,6 +1,6 @@
 services:
-  {{ project_name | lower }}:
-    container_name: {{ project_name | lower }}
+  {{ project_slug }}:
+    container_name: {{ project_slug }}
     restart: unless-stopped
     # <nascore:service-config>
 

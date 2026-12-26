@@ -1,0 +1,13 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = {{ project_name | tojson }}
+    service_slug: str = "{{ project_slug }}"
+    app_host: str = "0.0.0.0"
+    app_port: int = {{ port }}
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+settings = Settings()

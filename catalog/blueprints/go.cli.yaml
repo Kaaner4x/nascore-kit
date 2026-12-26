@@ -1,0 +1,38 @@
+kind: blueprint
+id: go.cli
+displayName: Go CLI Tool
+stack: go
+category: cli
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Alt komut ayrıştırıcısı, bağımlılıksız flag yönetimi ve tablo tabanlı birim testleriyle Go CLI aracı."
+  en: "Idiomatic Go CLI tool with subcommand dispatch, flag parsing, and table-driven unit tests."
+options:
+  - name: go_version
+    label: Go version
+    default: "1.24"
+    choices:
+      - "1.24"
+      - "1.23"
+    required: true
+  - name: module_prefix
+    label: Go module prefix
+    default: github.com/example
+    required: true
+requiredTools:
+  - go
+defaultFeatures: []
+files:
+  - template: blueprints/go.cli/go.mod.sbn
+    target: go.mod
+  - template: blueprints/go.cli/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/go.cli/README.md.sbn
+    target: README.md
+  - template: blueprints/go.cli/cmd/app/main.go.sbn
+    target: "cmd/{{ project_slug }}/main.go"
+  - template: blueprints/go.cli/internal/cli/cli.go.sbn
+    target: internal/cli/cli.go
+  - template: blueprints/go.cli/internal/cli/cli_test.go.sbn
+    target: internal/cli/cli_test.go

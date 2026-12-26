@@ -1,0 +1,54 @@
+"""Built-in static security audit rules."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+SEVERITY_RANK: dict[str, int] = {
+    "low": 1,
+    "medium": 2,
+    "high": 3,
+}
+
+
+@dataclass(frozen=True)
+class AuditRule:
+    rule_id: str
+    severity: str
+    message: str
+    pattern: re.Pattern[str]
+
+
+@dataclass(frozen=True)
+class Finding:
+    rule_id: str
+    severity: str
+    file: str
+    line: int
+    message: str
+
+
+DEFAULT_RULES: tuple[AuditRule, ...] = (
+    AuditRule(
+        rule_id="SEC001",
+        severity="high",
+        message="Potential hardcoded credential assignment detected.",
+        pattern=re.compile(
+            r"""(?i)\b(?:api_key|secret_key|access_token)\s*=\s*["'][^"']{8,}["']"""
+        ),
+    ),
+    AuditRule(
+        rule_id="SEC002",
+        severity="medium",
+        message="Insecure non-localhost HTTP URL detected; prefer HTTPS.",
+        pattern=re.compile(r"http://(?!localhost\b|127\.0\.0\.1\b)[A-Za-z0-9.-]+"),
+    ),
+    AuditRule(
+        rule_id="SEC003",
+        severity="low",
+        message="Debug mode flag enabled.",
+        pattern=re.compile(r"(?i)\bDEBUG\s*=\s*True\b"),
+    ),
+    # <nascore:rules>
+)

@@ -1,0 +1,17 @@
+# {{ project_name }}
+
+Command-line application written in Rust (edition {{ rust_edition }}) using `clap`.
+
+## Usage
+
+```bash
+cargo run -- greet --name World
+cargo run -- greet --name World --uppercase
+cargo run -- info
+```
+
+## Testing
+
+```bash
+cargo test
+```

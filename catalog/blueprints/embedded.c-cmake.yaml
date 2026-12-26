@@ -1,0 +1,40 @@
+kind: blueprint
+id: embedded.c-cmake
+displayName: C11 Embedded Firmware (CMake)
+stack: embedded
+category: embedded
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "CMakeLists.txt, include/src ayrımı, taşınabilir HAL soyutlama katmanı ve CTest birim testleriyle C11 gömülü sistem projesi."
+  en: "Portable C11 embedded project with CMakeLists.txt, include/src layout, HAL abstraction layer, and CTest unit tests."
+options:
+  - name: c_standard
+    label: C standard
+    default: "11"
+    choices:
+      - "11"
+      - "17"
+    required: true
+requiredTools:
+  - cmake
+defaultFeatures: []
+files:
+  - template: blueprints/embedded.c-cmake/CMakeLists.txt.sbn
+    target: CMakeLists.txt
+  - template: blueprints/embedded.c-cmake/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/embedded.c-cmake/README.md.sbn
+    target: README.md
+  - template: blueprints/embedded.c-cmake/include/hal.h.sbn
+    target: "include/{{ project_snake }}/hal.h"
+  - template: blueprints/embedded.c-cmake/include/controller.h.sbn
+    target: "include/{{ project_snake }}/controller.h"
+  - template: blueprints/embedded.c-cmake/src/controller.c.sbn
+    target: src/controller.c
+  - template: blueprints/embedded.c-cmake/src/hal_host.c.sbn
+    target: src/hal_host.c
+  - template: blueprints/embedded.c-cmake/src/main.c.sbn
+    target: src/main.c
+  - template: blueprints/embedded.c-cmake/tests/test_controller.c.sbn
+    target: tests/test_controller.c

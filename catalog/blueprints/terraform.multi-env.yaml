@@ -1,0 +1,59 @@
+kind: blueprint
+id: terraform.multi-env
+displayName: Terraform Multi-Environment Stack
+stack: terraform
+category: iac
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Paylaşımlı network modülü ve izole dev/prod ortamlarıyla çoklu ortam Terraform altyapı reposu."
+  en: "Multi-environment Terraform infrastructure repository with shared network module and isolated dev/prod environments."
+options:
+  - name: terraform_version
+    label: Terraform version
+    default: "1.10"
+    choices:
+      - "1.10"
+      - "1.9"
+      - "1.8"
+    required: true
+  - name: aws_region
+    label: Default AWS region
+    default: "eu-central-1"
+    required: true
+requiredTools:
+  - terraform
+defaultFeatures: []
+files:
+  - template: blueprints/terraform.multi-env/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/terraform.multi-env/README.md.sbn
+    target: README.md
+  - template: blueprints/terraform.multi-env/modules/network/versions.tf.sbn
+    target: modules/network/versions.tf
+  - template: blueprints/terraform.multi-env/modules/network/variables.tf.sbn
+    target: modules/network/variables.tf
+  - template: blueprints/terraform.multi-env/modules/network/main.tf.sbn
+    target: modules/network/main.tf
+  - template: blueprints/terraform.multi-env/modules/network/outputs.tf.sbn
+    target: modules/network/outputs.tf
+  - template: blueprints/terraform.multi-env/environments/dev/providers.tf.sbn
+    target: environments/dev/providers.tf
+  - template: blueprints/terraform.multi-env/environments/dev/variables.tf.sbn
+    target: environments/dev/variables.tf
+  - template: blueprints/terraform.multi-env/environments/dev/main.tf.sbn
+    target: environments/dev/main.tf
+  - template: blueprints/terraform.multi-env/environments/dev/outputs.tf.sbn
+    target: environments/dev/outputs.tf
+  - template: blueprints/terraform.multi-env/environments/dev/terraform.tfvars.sbn
+    target: environments/dev/terraform.tfvars
+  - template: blueprints/terraform.multi-env/environments/prod/providers.tf.sbn
+    target: environments/prod/providers.tf
+  - template: blueprints/terraform.multi-env/environments/prod/variables.tf.sbn
+    target: environments/prod/variables.tf
+  - template: blueprints/terraform.multi-env/environments/prod/main.tf.sbn
+    target: environments/prod/main.tf
+  - template: blueprints/terraform.multi-env/environments/prod/outputs.tf.sbn
+    target: environments/prod/outputs.tf
+  - template: blueprints/terraform.multi-env/environments/prod/terraform.tfvars.sbn
+    target: environments/prod/terraform.tfvars

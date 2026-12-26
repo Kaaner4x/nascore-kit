@@ -1,0 +1,28 @@
+use clap::{Parser, Subcommand};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "{{ project_snake | replace('_', '-') }}",
+    version,
+    about = {{ (project_name ~ ' CLI') | tojson }}
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Print a greeting message
+    Greet {
+        /// Name of the person or target to greet
+        #[arg(short, long, default_value = "World")]
+        name: String,
+
+        /// Print the greeting in uppercase
+        #[arg(short, long)]
+        uppercase: bool,
+    },
+    /// Show application version and metadata
+    Info,
+}

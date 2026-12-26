@@ -1,0 +1,72 @@
+package cli
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+)
+
+const (
+	AppName    = {{ project_name | tojson }}
+	AppVersion = "0.1.0"
+)
+
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		printUsage(stdout)
+		return 0
+	}
+
+	switch args[0] {
+	case "greet":
+		return runGreet(args[1:], stdout, stderr)
+	case "version":
+		_, _ = fmt.Fprintf(stdout, "{{ project_slug }} v%s\n", AppVersion)
+		return 0
+	case "help", "-h", "--help":
+		printUsage(stdout)
+		return 0
+	default:
+		_, _ = fmt.Fprintf(stderr, "unknown command: %s\n", args[0])
+		printUsage(stderr)
+		return 2
+	}
+}
+
+func runGreet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("greet", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	name := fs.String("name", "World", "target name to greet")
+	upper := fs.Bool("upper", false, "output greeting in uppercase")
+
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	target := strings.TrimSpace(*name)
+	if target == "" {
+		target = "World"
+	}
+
+	message := fmt.Sprintf("Hello, %s from %s!", target, AppName)
+	if *upper {
+		message = strings.ToUpper(message)
+	}
+
+	_, _ = fmt.Fprintln(stdout, message)
+	return 0
+}
+
+func printUsage(w io.Writer) {
+	_, _ = fmt.Fprintf(w, "%s CLI\n", AppName)
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Usage:")
+	_, _ = fmt.Fprintln(w, "  {{ project_slug }} <command> [flags]")
+	_, _ = fmt.Fprintln(w, "")
+	_, _ = fmt.Fprintln(w, "Commands:")
+	_, _ = fmt.Fprintln(w, "  greet    Print a greeting message")
+	_, _ = fmt.Fprintln(w, "  version  Print CLI version")
+	_, _ = fmt.Fprintln(w, "  help     Show this help message")
+}

@@ -1,0 +1,43 @@
+#![no_std]
+#![no_main]
+
+use cortex_m::asm;
+use cortex_m_rt::entry;
+use panic_halt as _;
+use {{ project_snake }}::{
+    board::{DelayMs, OutputPin},
+    controller::BlinkController,
+};
+
+struct StubLed;
+
+impl OutputPin for StubLed {
+    type Error = core::convert::Infallible;
+
+    fn set_high(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    fn set_low(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
+}
+
+struct BusyDelay;
+
+impl DelayMs for BusyDelay {
+    fn delay_ms(&mut self, ms: u32) {
+        for _ in 0..ms {
+            asm::nop();
+        }
+    }
+}
+
+#[entry]
+fn main() -> ! {
+    let mut controller = BlinkController::new(StubLed, BusyDelay);
+
+    loop {
+        let _ = controller.tick();
+    }
+}

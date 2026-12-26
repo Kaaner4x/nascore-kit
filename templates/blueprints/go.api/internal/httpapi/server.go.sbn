@@ -1,0 +1,97 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+)
+
+type Item struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type createItemRequest struct {
+	Name string `json:"name"`
+}
+
+type apiServer struct {
+	serviceName string
+	logger      *slog.Logger
+	mu          sync.RWMutex
+	items       []Item
+}
+
+func NewRouter(serviceName string, logger *slog.Logger) http.Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	s := &apiServer{
+		serviceName: serviceName,
+		logger:      logger,
+		items:       make([]Item, 0),
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /api/v1/items", s.handleListItems)
+	mux.HandleFunc("POST /api/v1/items", s.handleCreateItem)
+	// <nascore:routes>
+
+	return s.logRequests(mux)
+}
+
+func (s *apiServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ok",
+		"service": s.serviceName,
+	})
+}
+
+func (s *apiServer) handleListItems(w http.ResponseWriter, _ *http.Request) {
+	s.mu.RLock()
+	result := make([]Item, len(s.items))
+	copy(result, s.items)
+	s.mu.RUnlock()
+
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *apiServer) handleCreateItem(w http.ResponseWriter, r *http.Request) {
+	var req createItemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON payload"})
+		return
+	}
+
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return
+	}
+
+	s.mu.Lock()
+	item := Item{
+		ID:   int64(len(s.items) + 1),
+		Name: name,
+	}
+	s.items = append(s.items, item)
+	s.mu.Unlock()
+
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (s *apiServer) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.logger.Info("http request", "method", r.Method, "path", r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}

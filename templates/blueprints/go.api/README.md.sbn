@@ -1,0 +1,23 @@
+# {{ project_name }}
+
+REST API written in Go {{ go_version }} using the standard library `net/http` router.
+
+## Running
+
+```bash
+go run ./cmd/server
+```
+
+The server listens on `http://localhost:{{ port }}` by default.
+
+## Endpoints
+
+- `GET /health` — Service health probe
+- `GET /api/v1/items` — List items
+- `POST /api/v1/items` — Create an item (`{"name": "example"}`)
+
+## Testing
+
+```bash
+go test ./...
+```

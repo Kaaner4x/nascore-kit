@@ -30,6 +30,7 @@ pub struct ValidationIssue {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ValidationStats {
+    pub stacks: usize,
     pub blueprints: usize,
     pub features: usize,
     pub templates_checked: usize,
@@ -89,6 +90,7 @@ impl CatalogValidator {
     pub fn validate(catalog: &Catalog, templates: &TemplateSource) -> ValidationReport {
         let mut issues = Vec::new();
         let mut stats = ValidationStats {
+            stacks: catalog.stacks.len(),
             blueprints: catalog.blueprints.len(),
             features: catalog.features.len(),
             templates_checked: 0,
@@ -151,6 +153,21 @@ fn push_warning(
 }
 
 fn validate_schema(catalog: &Catalog, issues: &mut Vec<ValidationIssue>) {
+    for stack in catalog.stacks.all() {
+        let subject = format!("stack:{}", stack.id);
+        if stack.id.trim().is_empty() {
+            push_error(issues, "schema.empty_id", &subject, "stack id is empty");
+        }
+        if stack.display_name.trim().is_empty() {
+            push_error(
+                issues,
+                "schema.empty_display_name",
+                &subject,
+                "stack displayName is empty",
+            );
+        }
+    }
+
     for bp in catalog.blueprints.all() {
         validate_blueprint_schema(catalog, bp, issues);
     }
@@ -195,6 +212,16 @@ fn validate_blueprint_schema(
             "schema.empty_stack",
             &subject,
             "blueprint stack is empty",
+        );
+    } else if !catalog.stacks.is_empty() && catalog.stacks.get(&bp.stack).is_none() {
+        push_warning(
+            issues,
+            "schema.undeclared_stack",
+            &subject,
+            format!(
+                "blueprint stack '{}' is not declared in catalog stacks",
+                bp.stack
+            ),
         );
     }
 
@@ -525,6 +552,16 @@ fn validate_scopes(catalog: &Catalog, issues: &mut Vec<ValidationIssue>) {
                 );
             }
         }
+        for bp_id in &feat.exclude_blueprints {
+            if catalog.blueprints.get(bp_id).is_none() {
+                push_error(
+                    issues,
+                    "scope.unknown_blueprint",
+                    &subject,
+                    format!("excludeBlueprints scope references unknown blueprint '{bp_id}'"),
+                );
+            }
+        }
         for stack in &feat.stacks {
             if !known_stacks.contains(stack.as_str()) {
                 push_warning(
@@ -534,6 +571,31 @@ fn validate_scopes(catalog: &Catalog, issues: &mut Vec<ValidationIssue>) {
                     format!("stacks scope '{stack}' does not match any blueprint stack in catalog"),
                 );
             }
+        }
+    }
+}
+
+fn check_feature_file_collisions(
+    bp: &BlueprintDefinition,
+    feat: &FeatureDefinition,
+    base_ctx: &minijinja::Value,
+    base_files: &BTreeMap<String, String>,
+    subject: &str,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    for file in &feat.files {
+        if let Ok(target) = render_inline(&file.target, base_ctx, "feature.files.target")
+            && base_files.contains_key(&target)
+        {
+            push_error(
+                issues,
+                "file.collision",
+                subject,
+                format!(
+                    "feature '{}' file target '{}' collides with blueprint '{}' file",
+                    feat.id, target, bp.id
+                ),
+            );
         }
     }
 }
@@ -558,11 +620,13 @@ fn validate_patch_slots(
         }
 
         for feat in catalog.features_for_blueprint(bp) {
+            let subject = format!("combo:{}+{}", bp.id, feat.id);
+            check_feature_file_collisions(bp, feat, &base_ctx, &base_files, &subject, issues);
+
             if feat.patches.is_empty() {
                 continue;
             }
 
-            let subject = format!("combo:{}+{}", bp.id, feat.id);
             let mut available_files = base_files.clone();
             let mut feature_ctx = base_ctx.clone();
 
@@ -885,10 +949,11 @@ mod tests {
         );
         assert_eq!(report.error_count, 0);
         assert_eq!(report.warning_count, 0);
-        assert!(report.stats.blueprints >= 2);
-        assert!(report.stats.features >= 4);
-        assert!(report.stats.templates_checked >= 15);
-        assert!(report.stats.dry_run_combinations >= 6);
+        assert_eq!(report.stats.stacks, 11);
+        assert_eq!(report.stats.blueprints, 21);
+        assert!(report.stats.features >= 7);
+        assert!(report.stats.templates_checked >= 249);
+        assert!(report.stats.dry_run_combinations >= 107);
     }
 
     #[test]
@@ -1140,6 +1205,49 @@ mod tests {
             report.is_valid(),
             "expected valid catalog, got issues: {:#?}",
             report.issues
+        );
+    }
+
+    #[test]
+    fn warns_on_undeclared_blueprint_stack() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (catalog, templates) = valid_custom_catalog(&temp);
+        let bp = catalog.blueprints.get("demo.app").expect("bp").clone();
+        let feat = catalog.features.get("demo.feat").expect("feat").clone();
+
+        let declared_other_stack = nascore_catalog::StackDefinition::minimal("other", "Other");
+        let catalog = Catalog::with_stacks([declared_other_stack], [bp], [feat]).expect("catalog");
+        let report = CatalogValidator::validate(&catalog, &templates);
+
+        assert!(report.is_valid());
+        assert!(
+            report
+                .warnings()
+                .any(|i| i.code == "schema.undeclared_stack" && i.subject == "blueprint:demo.app")
+        );
+    }
+
+    #[test]
+    fn detects_blueprint_feature_file_collision_and_unknown_exclude_blueprint() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let (catalog, templates) = valid_custom_catalog(&temp);
+        let bp = catalog.blueprints.get("demo.app").expect("bp").clone();
+        let mut feat = catalog.features.get("demo.feat").expect("feat").clone();
+        feat.files.push(FileTemplate {
+            template: "feat/extra.txt.sbn".to_string(),
+            target: "main.txt".to_string(),
+        });
+        feat.exclude_blueprints.push("missing.bp".to_string());
+
+        let broken = Catalog::new([bp], [feat]).expect("catalog");
+        let report = CatalogValidator::validate(&broken, &templates);
+
+        assert!(!report.is_valid());
+        assert!(report.errors().any(|i| i.code == "file.collision"));
+        assert!(
+            report
+                .errors()
+                .any(|i| i.code == "scope.unknown_blueprint" && i.message.contains("missing.bp"))
         );
     }
 }

@@ -1,0 +1,64 @@
+kind: blueprint
+id: nextjs.static-site
+displayName: Next.js Static Site (SSG)
+stack: nextjs
+category: frontend
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "Statik dışa aktarım (output: export), TypeScript, Tailwind CSS ve çok sayfalı yapı ile Next.js statik site iskeleti."
+  en: "Complete Next.js Static Site (SSG) TypeScript project configured with output: 'export', multi-page layout, and robots.txt."
+options:
+  - name: node_version
+    label: Node.js version
+    default: "22"
+    choices:
+      - "22"
+      - "20"
+    required: true
+  - name: port
+    label: Dev server port
+    default: "3000"
+    required: true
+packageTarget:
+  file: package.json
+  format: package-json
+requiredTools:
+  - node
+  - npm
+defaultFeatures: []
+files:
+  - template: blueprints/nextjs.static-site/package.json.sbn
+    target: package.json
+  - template: blueprints/nextjs.static-site/next.config.ts.sbn
+    target: next.config.ts
+  - template: blueprints/nextjs.app-router/tsconfig.json.sbn
+    target: tsconfig.json
+  - template: blueprints/nextjs.app-router/eslint.config.mjs.sbn
+    target: eslint.config.mjs
+  - template: blueprints/nextjs.app-router/postcss.config.mjs.sbn
+    target: postcss.config.mjs
+  - template: blueprints/nextjs.app-router/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/nextjs.static-site/README.md.sbn
+    target: README.md
+  - template: blueprints/nextjs.static-site/src/app/layout.tsx.sbn
+    target: src/app/layout.tsx
+  - template: blueprints/nextjs.static-site/src/app/page.tsx.sbn
+    target: src/app/page.tsx
+  - template: blueprints/nextjs.app-router/src/app/globals.css.sbn
+    target: src/app/globals.css
+  - template: blueprints/nextjs.static-site/src/app/about/page.tsx.sbn
+    target: src/app/about/page.tsx
+  - template: blueprints/nextjs.app-router/src/app/not-found.tsx.sbn
+    target: src/app/not-found.tsx
+  - template: blueprints/nextjs.static-site/src/components/Navbar.tsx.sbn
+    target: src/components/Navbar.tsx
+  - template: blueprints/nextjs.static-site/src/components/Footer.tsx.sbn
+    target: src/components/Footer.tsx
+  - template: blueprints/nextjs.static-site/src/lib/site.ts.sbn
+    target: src/lib/site.ts
+  - template: blueprints/nextjs.static-site/public/robots.txt.sbn
+    target: public/robots.txt
+  - template: blueprints/nextjs.app-router/public/favicon.svg.sbn
+    target: public/favicon.svg

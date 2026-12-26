@@ -1,0 +1,197 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .editorconfig ===
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_size = 4
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
+
+[*.{csproj,props,targets,xml,xaml,axaml}]
+indent_size = 2
+
+=== FILE: .gitignore ===
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.log
+TestResults/
+coverage/
+appsettings.*.local.json
+.env
+.env.*
+!.env.example
+
+=== FILE: Directory.Build.props ===
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+</Project>
+
+=== FILE: ExampleCli.sln ===
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.12.35527.113
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{11111111-1111-4111-8111-111111111101}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{11111111-1111-4111-8111-111111111102}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ExampleCli", "src\ExampleCli\ExampleCli.csproj", "{33333333-3333-4333-8333-333333333301}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ExampleCli.Tests", "tests\ExampleCli.Tests\ExampleCli.Tests.csproj", "{33333333-3333-4333-8333-333333333302}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{33333333-3333-4333-8333-333333333301}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{33333333-3333-4333-8333-333333333301}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{33333333-3333-4333-8333-333333333301}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{33333333-3333-4333-8333-333333333301}.Release|Any CPU.Build.0 = Release|Any CPU
+		{33333333-3333-4333-8333-333333333302}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{33333333-3333-4333-8333-333333333302}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{33333333-3333-4333-8333-333333333302}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{33333333-3333-4333-8333-333333333302}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{33333333-3333-4333-8333-333333333301} = {11111111-1111-4111-8111-111111111101}
+		{33333333-3333-4333-8333-333333333302} = {11111111-1111-4111-8111-111111111102}
+	EndGlobalSection
+EndGlobal
+
+=== FILE: README.md ===
+# example-cli
+
+.NET Console Application generated with **NascoreKit** (`dotnet.console`, `net10.0`).
+
+## Quick Start
+
+```bash
+dotnet restore
+dotnet build
+dotnet test
+dotnet run --project src/ExampleCli -- World
+```
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "dotnet.console",
+  "projectName": "example-cli",
+  "options": {
+    "tfm": "net10.0"
+  },
+  "features": []
+}
+
+=== FILE: src/ExampleCli/Commands/GreetCommand.cs ===
+namespace ExampleCli.Commands;
+
+public static class GreetCommand
+{
+    public static string Execute(string name)
+    {
+        var normalized = string.IsNullOrWhiteSpace(name) ? "World" : name.Trim();
+        return $"Hello, {normalized}! Welcome to example-cli.";
+    }
+}
+
+=== FILE: src/ExampleCli/ExampleCli.csproj ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ExampleCli</RootNamespace>
+    <AssemblyName>ExampleCli</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+</Project>
+
+=== FILE: src/ExampleCli/Program.cs ===
+using ExampleCli.Commands;
+// <nascore:usings>
+
+var target = args.Length > 0 ? args[0] : "World";
+// <nascore:services>
+
+var message = GreetCommand.Execute(target);
+Console.WriteLine(message);
+// <nascore:body>
+
+=== FILE: src/ExampleCli/appsettings.json ===
+{
+  "App": {
+    "Name": "example-cli",
+    "Environment": "Development"
+  }
+}
+
+=== FILE: tests/ExampleCli.Tests/ExampleCli.Tests.csproj ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ExampleCli\ExampleCli.csproj" />
+  </ItemGroup>
+</Project>
+
+=== FILE: tests/ExampleCli.Tests/GreetCommandTests.cs ===
+using ExampleCli.Commands;
+using Xunit;
+
+namespace ExampleCli.Tests;
+
+public sealed class GreetCommandTests
+{
+    [Fact]
+    public void Execute_FormatsGreeting()
+    {
+        var result = GreetCommand.Execute("Nascore");
+
+        Assert.Contains("Hello, Nascore!", result);
+    }
+
+    [Fact]
+    public void Execute_FallsBackToWorld_WhenBlank()
+    {
+        var result = GreetCommand.Execute("   ");
+
+        Assert.Contains("Hello, World!", result);
+    }
+}

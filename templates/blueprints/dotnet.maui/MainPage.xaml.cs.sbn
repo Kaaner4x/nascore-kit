@@ -1,0 +1,12 @@
+using {{ project_pascal }}.ViewModels;
+
+namespace {{ project_pascal }};
+
+public partial class MainPage : ContentPage
+{
+    public MainPage(MainViewModel viewModel)
+    {
+        InitializeComponent();
+        BindingContext = viewModel;
+    }
+}

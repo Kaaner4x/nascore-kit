@@ -1,0 +1,251 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .gitignore ===
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+=== FILE: README.md ===
+# Core Infra
+
+Multi-environment Terraform infrastructure stack generated with Nascore.
+
+## Layout
+
+- `modules/network/` — shared reusable VPC & subnet module
+- `environments/dev/` — development environment root module
+- `environments/prod/` — production environment root module
+
+## Usage
+
+```bash
+terraform fmt -check -recursive
+
+cd environments/dev
+terraform init -backend=false
+terraform validate
+```
+
+=== FILE: environments/dev/main.tf ===
+module "network" {
+  source = "../../modules/network"
+
+  name_prefix        = "core-infra"
+  environment        = "dev"
+  vpc_cidr           = var.vpc_cidr
+  public_subnet_cidr = var.public_subnet_cidr
+}
+
+# <nascore:modules>
+
+=== FILE: environments/dev/outputs.tf ===
+output "vpc_id" {
+  description = "Dev environment VPC ID."
+  value       = module.network.vpc_id
+}
+
+output "public_subnet_id" {
+  description = "Dev environment public subnet ID."
+  value       = module.network.public_subnet_id
+}
+
+=== FILE: environments/dev/providers.tf ===
+terraform {
+  required_version = ">= 1.10"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+}
+
+=== FILE: environments/dev/terraform.tfvars ===
+aws_region         = "eu-central-1"
+vpc_cidr           = "10.10.0.0/16"
+public_subnet_cidr = "10.10.1.0/24"
+
+=== FILE: environments/dev/variables.tf ===
+variable "aws_region" {
+  description = "AWS region for the dev environment."
+  type        = string
+  default     = "eu-central-1"
+}
+
+variable "vpc_cidr" {
+  description = "VPC CIDR block for dev."
+  type        = string
+  default     = "10.10.0.0/16"
+}
+
+variable "public_subnet_cidr" {
+  description = "Public subnet CIDR block for dev."
+  type        = string
+  default     = "10.10.1.0/24"
+}
+
+=== FILE: environments/prod/main.tf ===
+module "network" {
+  source = "../../modules/network"
+
+  name_prefix        = "core-infra"
+  environment        = "prod"
+  vpc_cidr           = var.vpc_cidr
+  public_subnet_cidr = var.public_subnet_cidr
+}
+
+# <nascore:modules>
+
+=== FILE: environments/prod/outputs.tf ===
+output "vpc_id" {
+  description = "Prod environment VPC ID."
+  value       = module.network.vpc_id
+}
+
+output "public_subnet_id" {
+  description = "Prod environment public subnet ID."
+  value       = module.network.public_subnet_id
+}
+
+=== FILE: environments/prod/providers.tf ===
+terraform {
+  required_version = ">= 1.10"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+}
+
+=== FILE: environments/prod/terraform.tfvars ===
+aws_region         = "eu-central-1"
+vpc_cidr           = "10.20.0.0/16"
+public_subnet_cidr = "10.20.1.0/24"
+
+=== FILE: environments/prod/variables.tf ===
+variable "aws_region" {
+  description = "AWS region for the prod environment."
+  type        = string
+  default     = "eu-central-1"
+}
+
+variable "vpc_cidr" {
+  description = "VPC CIDR block for prod."
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "public_subnet_cidr" {
+  description = "Public subnet CIDR block for prod."
+  type        = string
+  default     = "10.20.1.0/24"
+}
+
+=== FILE: modules/network/main.tf ===
+locals {
+  common_tags = {
+    Project     = "Core Infra"
+    Environment = var.environment
+    ManagedBy   = "terraform"
+  }
+}
+
+resource "aws_vpc" "main" {
+  cidr_block           = var.vpc_cidr
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-${var.environment}-vpc"
+  })
+}
+
+resource "aws_subnet" "public" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.public_subnet_cidr
+  map_public_ip_on_launch = true
+
+  tags = merge(local.common_tags, {
+    Name = "${var.name_prefix}-${var.environment}-public-subnet"
+  })
+}
+
+# <nascore:resources>
+
+=== FILE: modules/network/outputs.tf ===
+output "vpc_id" {
+  description = "Provisioned VPC ID."
+  value       = aws_vpc.main.id
+}
+
+output "public_subnet_id" {
+  description = "Provisioned public subnet ID."
+  value       = aws_subnet.public.id
+}
+
+=== FILE: modules/network/variables.tf ===
+variable "name_prefix" {
+  description = "Resource naming prefix."
+  type        = string
+}
+
+variable "environment" {
+  description = "Target environment name."
+  type        = string
+}
+
+variable "vpc_cidr" {
+  description = "CIDR block for the VPC."
+  type        = string
+}
+
+variable "public_subnet_cidr" {
+  description = "CIDR block for the public subnet."
+  type        = string
+}
+
+=== FILE: modules/network/versions.tf ===
+terraform {
+  required_version = ">= 1.10"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "terraform.multi-env",
+  "projectName": "Core Infra",
+  "options": {
+    "aws_region": "eu-central-1",
+    "terraform_version": "1.10"
+  },
+  "features": []
+}

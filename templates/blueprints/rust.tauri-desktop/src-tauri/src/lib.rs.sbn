@@ -1,0 +1,42 @@
+const APP_NAME: &str = {{ project_name | tojson }};
+
+#[must_use]
+pub fn format_greeting(name: &str) -> String {
+    let trimmed = name.trim();
+    let target = if trimmed.is_empty() { "World" } else { trimmed };
+    format!("Hello, {target} from {APP_NAME}!")
+}
+
+#[tauri::command]
+fn greet(name: &str) -> String {
+    format_greeting(name)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![greet])
+        .run(tauri::generate_context!())
+        .unwrap_or_else(|err| panic!("error while running {APP_NAME}: {err}"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{APP_NAME, format_greeting};
+
+    #[test]
+    fn formats_greeting_with_name() {
+        assert_eq!(
+            format_greeting("Tauri"),
+            format!("Hello, Tauri from {APP_NAME}!")
+        );
+    }
+
+    #[test]
+    fn falls_back_to_world_for_empty_name() {
+        assert_eq!(
+            format_greeting("   "),
+            format!("Hello, World from {APP_NAME}!")
+        );
+    }
+}

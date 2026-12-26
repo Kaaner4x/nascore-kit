@@ -1,0 +1,54 @@
+kind: blueprint
+id: rust.embedded-no-std
+displayName: Rust Embedded Firmware (#![no_std])
+stack: rust
+category: embedded
+tier: core
+lastReviewed: "2026-12-26"
+summary:
+  tr: "ARM Cortex-M için #![no_std] / #![no_main] iskeleti, memory.x linker betiği, HAL soyutlaması ve host üzerinde çalışabilen birim testleri."
+  en: "Complete #![no_std] / #![no_main] ARM Cortex-M firmware skeleton with memory.x linker script, HAL traits, and host-testable logic."
+options:
+  - name: target_triple
+    label: Target triple
+    default: thumbv7em-none-eabihf
+    choices:
+      - thumbv7em-none-eabihf
+      - thumbv7m-none-eabi
+      - thumbv6m-none-eabi
+    required: true
+  - name: rust_edition
+    label: Rust edition
+    default: "2024"
+    choices:
+      - "2024"
+      - "2021"
+    required: true
+packageTarget:
+  file: Cargo.toml
+  format: cargo-toml
+requiredTools:
+  - cargo
+  - rustc
+defaultFeatures: []
+files:
+  - template: blueprints/rust.embedded-no-std/Cargo.toml.sbn
+    target: Cargo.toml
+  - template: blueprints/rust.embedded-no-std/.cargo/config.toml.sbn
+    target: .cargo/config.toml
+  - template: blueprints/rust.embedded-no-std/memory.x.sbn
+    target: memory.x
+  - template: blueprints/rust.embedded-no-std/build.rs.sbn
+    target: build.rs
+  - template: blueprints/rust.embedded-no-std/src/lib.rs.sbn
+    target: src/lib.rs
+  - template: blueprints/rust.embedded-no-std/src/board.rs.sbn
+    target: src/board.rs
+  - template: blueprints/rust.embedded-no-std/src/controller.rs.sbn
+    target: src/controller.rs
+  - template: blueprints/rust.embedded-no-std/src/main.rs.sbn
+    target: src/main.rs
+  - template: blueprints/rust.embedded-no-std/gitignore.sbn
+    target: .gitignore
+  - template: blueprints/rust.embedded-no-std/README.md.sbn
+    target: README.md

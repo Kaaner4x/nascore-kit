@@ -1,0 +1,289 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .env.example ===
+NEXT_PUBLIC_APP_NAME="My Web App"
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
+
+=== FILE: .gitignore ===
+node_modules/
+.next/
+out/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+
+=== FILE: README.md ===
+# My Web App
+
+Next.js App Router (TypeScript) application generated with **NascoreKit** (`nextjs.app-router`).
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+Health check endpoint: `GET /api/health`.
+
+=== FILE: docker-compose.yml ===
+services:
+  my-web-app:
+    container_name: my-web-app
+    restart: unless-stopped
+    # <nascore:service-config>
+
+# <nascore:services>
+
+=== FILE: eslint.config.mjs ===
+import { dirname } from "path";
+import { fileURLToPath } from "url";
+import { FlatCompat } from "@eslint/eslintrc";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+
+const compat = new FlatCompat({
+  baseDirectory: __dirname,
+});
+
+const eslintConfig = [
+  ...compat.extends("next/core-web-vitals", "next/typescript"),
+];
+
+export default eslintConfig;
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "nextjs.app-router",
+  "projectName": "My Web App",
+  "options": {
+    "node_version": "22",
+    "port": "3000"
+  },
+  "features": [
+    "mod.docker"
+  ]
+}
+
+=== FILE: next.config.ts ===
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  // <nascore:next-config>
+};
+
+export default nextConfig;
+
+=== FILE: package.json ===
+{
+  "name": "my-web-app",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev --turbopack -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.2.0",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.0.0",
+    "eslint-config-next": "^15.2.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.8.0"
+  }
+}
+
+=== FILE: postcss.config.mjs ===
+const config = {
+  plugins: {
+    "@tailwindcss/postcss": {},
+  },
+};
+
+export default config;
+
+=== FILE: public/favicon.svg ===
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0f172a"/>
+  <path d="M18 46V18h7l14 19V18h7v28h-7L25 27v19h-7z" fill="#38bdf8"/>
+</svg>
+
+=== FILE: src/app/api/health/route.ts ===
+import { NextResponse } from "next/server";
+
+export function GET() {
+  return NextResponse.json({
+    service: "my-web-app",
+    status: "ok",
+    timestamp: new Date().toISOString(),
+  });
+}
+
+=== FILE: src/app/globals.css ===
+@import "tailwindcss";
+
+=== FILE: src/app/layout.tsx ===
+import type { Metadata } from "next";
+import { Header } from "@/components/Header";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "My Web App",
+  description: "My Web App built with Next.js App Router and TypeScript.",
+  icons: {
+    icon: "/favicon.svg",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en">
+      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">
+        <Header />
+        <main className="mx-auto max-w-4xl px-6 py-12">{children}</main>
+      </body>
+    </html>
+  );
+}
+
+=== FILE: src/app/loading.tsx ===
+export default function Loading() {
+  return (
+    <div className="py-12 text-sm text-slate-400" role="status">
+      Loading My Web App...
+    </div>
+  );
+}
+
+=== FILE: src/app/not-found.tsx ===
+import Link from "next/link";
+
+export default function NotFound() {
+  return (
+    <div className="space-y-4 py-12">
+      <h1 className="text-3xl font-bold">Page not found</h1>
+      <p className="text-slate-400">
+        The requested route does not exist in My Web App.
+      </p>
+      <Link href="/" className="text-sm font-medium text-sky-400 hover:underline">
+        Return home
+      </Link>
+    </div>
+  );
+}
+
+=== FILE: src/app/page.tsx ===
+import Link from "next/link";
+import { env } from "@/lib/env";
+
+export default function HomePage() {
+  return (
+    <section className="space-y-6">
+      <div className="space-y-2">
+        <p className="text-sm font-medium uppercase tracking-wider text-sky-400">
+          Next.js App Router
+        </p>
+        <h1 className="text-4xl font-bold tracking-tight">{env.appName}</h1>
+        <p className="text-slate-300">
+          Your TypeScript Next.js application is ready. Edit{" "}
+          <code className="rounded bg-slate-800 px-1.5 py-0.5 text-sm">
+            src/app/page.tsx
+          </code>{" "}
+          to start building.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <Link
+          href="/api/health"
+          className="rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-sky-400"
+        >
+          Check API Health
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+=== FILE: src/components/Header.tsx ===
+import Link from "next/link";
+
+export function Header() {
+  return (
+    <header className="border-b border-slate-800 bg-slate-900/60">
+      <div className="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
+        <Link href="/" className="text-lg font-semibold tracking-tight text-white">
+          My Web App
+        </Link>
+        <nav className="flex items-center gap-4 text-sm text-slate-300">
+          <Link href="/" className="hover:text-white">
+            Home
+          </Link>
+          <Link href="/api/health" className="hover:text-white">
+            Health
+          </Link>
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+=== FILE: src/lib/env.ts ===
+export const env = {
+  appName: process.env.NEXT_PUBLIC_APP_NAME ?? "My Web App",
+  appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+} as const;
+
+=== FILE: tsconfig.json ===
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "preserve",
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}
