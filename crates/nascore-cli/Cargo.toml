@@ -14,6 +14,10 @@ inquire.workspace = true
 nascore-catalog = { path = "../nascore-catalog" }
 nascore-engine = { path = "../nascore-engine" }
 nascore-generator = { path = "../nascore-generator" }
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

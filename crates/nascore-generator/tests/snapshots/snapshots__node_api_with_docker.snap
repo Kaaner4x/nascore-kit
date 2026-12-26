@@ -1,0 +1,68 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: .env.example ===
+PORT=4000
+# <nascore:env>
+
+=== FILE: docker-compose.yml ===
+services:
+  billing:
+    container_name: billing
+    restart: unless-stopped
+    # <nascore:service-config>
+
+# <nascore:services>
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "node.api",
+  "projectName": "Billing",
+  "options": {
+    "node_version": "22",
+    "port": "4000"
+  },
+  "features": [
+    "mod.docker"
+  ]
+}
+
+=== FILE: package.json ===
+{
+  "name": "billing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.mjs"
+  },
+  "dependencies": {}
+}
+
+=== FILE: src/index.mjs ===
+import http from "node:http";
+// <nascore:imports>
+
+const port = Number(process.env.PORT ?? 4000);
+
+const server = http.createServer((req, res) => {
+  // <nascore:routes>
+
+  if (req.url === "/" && req.method === "GET") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ service: "Billing", status: "ok" }));
+    return;
+  }
+
+  res.writeHead(404, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: "Not Found" }));
+});
+
+server.listen(port, () => {
+  console.log(`Billing listening on http://localhost:${port}`);
+});

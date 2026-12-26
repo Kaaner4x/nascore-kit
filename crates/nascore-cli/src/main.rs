@@ -4,8 +4,11 @@ use std::process::{Command, ExitCode};
 
 use clap::{Parser, Subcommand};
 use inquire::{Confirm, MultiSelect, Select, Text};
-use nascore_catalog::{BlueprintDefinition, Catalog, FeatureDefinition};
-use nascore_generator::{GenerationRequest, ProjectGenerator};
+use nascore_catalog::{BlueprintDefinition, Catalog, CatalogLoader, FeatureDefinition};
+use nascore_generator::{
+    CatalogValidator, GenerationRequest, ProjectGenerator, TemplateSource, ValidationReport,
+    ValidationSeverity,
+};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -77,13 +80,28 @@ enum Commands {
 
     /// Check local toolchain availability for installed blueprints
     Doctor,
+
+    /// Validate catalog manifests, templates, feature graph, slots, and dry-run plans
+    Validate {
+        /// Path to an external catalog directory (defaults to embedded catalog)
+        #[arg(long)]
+        catalog: Option<PathBuf>,
+
+        /// Path to an external templates directory (defaults to embedded templates)
+        #[arg(long)]
+        templates: Option<PathBuf>,
+
+        /// Output validation report as JSON (for CI integration)
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
     match run(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(err) => {
             eprintln!("error: {err}");
             ExitCode::FAILURE
@@ -91,7 +109,16 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<(), String> {
+fn run(cli: Cli) -> Result<ExitCode, String> {
+    if let Commands::Validate {
+        catalog,
+        templates,
+        json,
+    } = cli.command
+    {
+        return handle_validate(catalog, templates, json);
+    }
+
     let catalog = Catalog::load_default().map_err(|e| e.to_string())?;
 
     match cli.command {
@@ -104,27 +131,37 @@ fn run(cli: Cli) -> Result<(), String> {
             dry_run,
             clean_markers,
             yes,
-        } => handle_new(
-            &catalog,
-            name,
-            blueprint,
-            output,
-            &options,
-            features,
-            dry_run,
-            clean_markers,
-            yes,
-        ),
+        } => {
+            handle_new(
+                &catalog,
+                name,
+                blueprint,
+                output,
+                &options,
+                features,
+                dry_run,
+                clean_markers,
+                yes,
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::List {
             blueprints,
             features,
             blueprint,
-        } => handle_list(&catalog, blueprints, features, blueprint.as_deref()),
-        Commands::Explain { id } => handle_explain(&catalog, &id),
+        } => {
+            handle_list(&catalog, blueprints, features, blueprint.as_deref())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Explain { id } => {
+            handle_explain(&catalog, &id)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Doctor => {
             handle_doctor(&catalog);
-            Ok(())
+            Ok(ExitCode::SUCCESS)
         }
+        Commands::Validate { .. } => unreachable!(),
     }
 }
 
@@ -494,6 +531,145 @@ fn handle_doctor(catalog: &Catalog) {
     }
 }
 
+fn build_validation_report(
+    catalog_dir: Option<PathBuf>,
+    templates_dir: Option<PathBuf>,
+) -> ValidationReport {
+    if let Some(ref dir) = templates_dir
+        && !dir.is_dir()
+    {
+        return ValidationReport::from_load_error(format!(
+            "templates directory not found: {}",
+            dir.display()
+        ));
+    }
+
+    let loaded_catalog = match catalog_dir {
+        Some(dir) => CatalogLoader::load_catalog_from_directory(&dir),
+        None => Catalog::load_default(),
+    };
+
+    match loaded_catalog {
+        Ok(catalog) => {
+            let templates = match templates_dir {
+                Some(dir) => TemplateSource::Directory(dir),
+                None => TemplateSource::Embedded,
+            };
+            CatalogValidator::validate(&catalog, &templates)
+        }
+        Err(err) => ValidationReport::from_load_error(err.to_string()),
+    }
+}
+
+fn handle_validate(
+    catalog_dir: Option<PathBuf>,
+    templates_dir: Option<PathBuf>,
+    json: bool,
+) -> Result<ExitCode, String> {
+    let report = build_validation_report(catalog_dir, templates_dir);
+
+    if json {
+        let serialized = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        println!("{serialized}");
+    } else {
+        print_validation_report(&report);
+    }
+
+    if report.is_valid() {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Ok(ExitCode::FAILURE)
+    }
+}
+
+fn print_validation_report(report: &ValidationReport) {
+    println!(
+        "Validating catalog ({} blueprints, {} features)...",
+        report.stats.blueprints, report.stats.features
+    );
+
+    let has_load_error = report.issues.iter().any(|i| i.code == "catalog.load");
+
+    let sections: &[(&str, &[&str])] = &[
+        ("Schema & manifest integrity", &["catalog.", "schema."]),
+        (
+            "Template existence, paths & MiniJinja syntax",
+            &["template.", "path."],
+        ),
+        (
+            "Feature graph references & cycle checks",
+            &["graph.", "scope."],
+        ),
+        ("Patch marker slot checks", &["slot."]),
+        ("Package version coverage", &["package."]),
+        ("Blueprint + feature dry-run plans", &["dry_run."]),
+    ];
+
+    for (label, prefixes) in sections {
+        let err_count = report
+            .errors()
+            .filter(|i| prefixes.iter().any(|p| i.code.starts_with(p)))
+            .count();
+        let warn_count = report
+            .warnings()
+            .filter(|i| prefixes.iter().any(|p| i.code.starts_with(p)))
+            .count();
+
+        let status = if err_count > 0 {
+            "FAIL"
+        } else if has_load_error {
+            "SKIP"
+        } else if warn_count > 0 {
+            "WARN"
+        } else {
+            "OK"
+        };
+
+        let detail = if has_load_error {
+            String::new()
+        } else {
+            match *label {
+                "Template existence, paths & MiniJinja syntax" => {
+                    format!(" ({} templates)", report.stats.templates_checked)
+                }
+                "Blueprint + feature dry-run plans" => {
+                    format!(" ({} combinations)", report.stats.dry_run_combinations)
+                }
+                _ => String::new(),
+            }
+        };
+
+        println!("  [{status:<4}] {label}{detail}");
+    }
+
+    if !report.issues.is_empty() {
+        println!();
+        for issue in &report.issues {
+            let tag = match issue.severity {
+                ValidationSeverity::Error => "ERROR",
+                ValidationSeverity::Warning => "WARN ",
+            };
+            println!(
+                "  [{tag}] [{}] {}: {}",
+                issue.code, issue.subject, issue.message
+            );
+        }
+    }
+
+    println!();
+    if report.is_valid() {
+        println!(
+            "Catalog is valid ({} errors, {} warnings).",
+            report.error_count, report.warning_count
+        );
+    } else {
+        println!(
+            "Catalog validation failed ({} errors, {} warnings).",
+            report.error_count, report.warning_count
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,7 +704,10 @@ mod tests {
             "--yes",
         ])
         .expect("parse dotnet cli");
-        run(cli_dotnet).expect("run dotnet dry-run");
+        assert_eq!(
+            run(cli_dotnet).expect("run dotnet dry-run"),
+            ExitCode::SUCCESS
+        );
 
         let cli_node = Cli::try_parse_from([
             "nascore",
@@ -544,16 +723,16 @@ mod tests {
             "--yes",
         ])
         .expect("parse node cli");
-        run(cli_node).expect("run node dry-run");
+        assert_eq!(run(cli_node).expect("run node dry-run"), ExitCode::SUCCESS);
     }
 
     #[test]
     fn cli_explain_handles_blueprints_and_features() {
         let bp_cli = Cli::try_parse_from(["nascore", "explain", "node.api"]).expect("parse");
-        run(bp_cli).expect("explain blueprint");
+        assert_eq!(run(bp_cli).expect("explain blueprint"), ExitCode::SUCCESS);
 
         let feat_cli = Cli::try_parse_from(["nascore", "explain", "auth.jwt"]).expect("parse");
-        run(feat_cli).expect("explain feature");
+        assert_eq!(run(feat_cli).expect("explain feature"), ExitCode::SUCCESS);
     }
 
     #[test]
@@ -572,5 +751,87 @@ mod tests {
         .expect("parse");
         let err = run(bad_cli).unwrap_err();
         assert!(err.contains("unknown option 'tmf'"));
+    }
+
+    #[test]
+    fn cli_validate_succeeds_for_embedded_catalog_and_json_mode() {
+        let cli = Cli::try_parse_from(["nascore", "validate"]).expect("parse validate");
+        assert_eq!(run(cli).expect("run validate"), ExitCode::SUCCESS);
+
+        let cli_json =
+            Cli::try_parse_from(["nascore", "validate", "--json"]).expect("parse validate json");
+        assert_eq!(run(cli_json).expect("run validate json"), ExitCode::SUCCESS);
+    }
+
+    #[test]
+    fn cli_validate_returns_failure_for_broken_external_catalog() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cat_dir = temp.path().join("catalog");
+        let tmpl_dir = temp.path().join("templates");
+        std::fs::create_dir_all(cat_dir.join("blueprints")).expect("mkdir");
+        std::fs::create_dir_all(&tmpl_dir).expect("mkdir");
+
+        std::fs::write(
+            cat_dir.join("blueprints/broken.yaml"),
+            "kind: blueprint\nid: broken.app\ndisplayName: Broken\nstack: broken\nfiles:\n  - template: missing.sbn\n    target: out.txt\n",
+        )
+        .expect("write blueprint");
+
+        let cli = Cli::try_parse_from([
+            "nascore",
+            "validate",
+            "--catalog",
+            cat_dir.to_str().expect("utf8 path"),
+            "--templates",
+            tmpl_dir.to_str().expect("utf8 path"),
+        ])
+        .expect("parse validate external");
+
+        assert_eq!(run(cli).expect("run validate external"), ExitCode::FAILURE);
+    }
+
+    #[test]
+    fn cli_validate_malformed_yaml_and_missing_templates_dir_produce_valid_json_error() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let cat_dir = temp.path().join("catalog");
+        std::fs::create_dir_all(cat_dir.join("blueprints")).expect("mkdir");
+        std::fs::write(
+            cat_dir.join("blueprints/malformed.yaml"),
+            "kind: blueprint\nid: [unclosed\n",
+        )
+        .expect("write malformed yaml");
+
+        let report = build_validation_report(Some(cat_dir.clone()), None);
+        assert!(!report.is_valid());
+        assert_eq!(report.error_count, 1);
+        assert_eq!(report.issues[0].code, "catalog.load");
+
+        let json_str = serde_json::to_string_pretty(&report).expect("serialize report");
+        let parsed: serde_json::Value = serde_json::from_str(&json_str).expect("parse json");
+        assert_eq!(parsed["valid"], serde_json::Value::Bool(false));
+        assert_eq!(parsed["issues"][0]["code"], "catalog.load");
+
+        let cli_json = Cli::try_parse_from([
+            "nascore",
+            "validate",
+            "--catalog",
+            cat_dir.to_str().expect("utf8 path"),
+            "--json",
+        ])
+        .expect("parse validate json");
+        assert_eq!(run(cli_json).expect("run validate json"), ExitCode::FAILURE);
+
+        let missing_templates = temp.path().join("no-such-templates");
+        let cli_missing_tpl = Cli::try_parse_from([
+            "nascore",
+            "validate",
+            "--templates",
+            missing_templates.to_str().expect("utf8 path"),
+        ])
+        .expect("parse validate missing templates");
+        assert_eq!(
+            run(cli_missing_tpl).expect("run validate missing templates"),
+            ExitCode::FAILURE
+        );
     }
 }

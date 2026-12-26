@@ -1,0 +1,97 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: Auth/JwtOptions.cs ===
+namespace Shop.Auth;
+
+public sealed class JwtOptions
+{
+    public const string SectionName = "Jwt";
+
+    public string Issuer { get; set; } = "Shop";
+    public string Audience { get; set; } = "Shop";
+
+    /// <summary>Gizli anahtar. Repoya yazmayın: dotnet user-secrets set "Jwt:Key" "..."</summary>
+    public string Key { get; set; } = string.Empty;
+}
+
+=== FILE: Program.cs ===
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Shop.Auth;
+// <nascore:usings>
+
+var builder = WebApplication.CreateBuilder(args);
+var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidIssuer = jwt.Issuer,
+            ValidAudience = jwt.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.Key)),
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true
+        };
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddHealthChecks();
+// <nascore:services>
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+// <nascore:middleware>
+
+app.MapGet("/", () => "Shop çalışıyor");
+app.MapHealthChecks("/health");
+// <nascore:endpoints>
+
+app.Run();
+
+=== FILE: Shop.csproj ===
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+  </ItemGroup>
+</Project>
+
+=== FILE: appsettings.json ===
+{
+  "AllowedHosts": "*",
+  "Jwt": {
+    "Audience": "Shop",
+    "Issuer": "Shop",
+    "Key": ""
+  },
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  }
+}
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "dotnet.webapi",
+  "projectName": "Shop",
+  "options": {
+    "tfm": "net10.0"
+  },
+  "features": [
+    "auth.jwt",
+    "mod.healthchecks"
+  ]
+}

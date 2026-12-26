@@ -1,3 +1,9 @@
+pub mod validator;
+
+pub use validator::{
+    CatalogValidator, ValidationIssue, ValidationReport, ValidationSeverity, ValidationStats,
+};
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
@@ -666,6 +672,12 @@ fn validate_relative_path(path_str: &str) -> Result<(), GenerationError> {
     if path_str.trim().is_empty() {
         return Err(GenerationError::UnsafeTargetPath(path_str.to_string()));
     }
+    if path_str
+        .split(['/', '\\'])
+        .any(|seg| seg == "." || seg == "..")
+    {
+        return Err(GenerationError::UnsafeTargetPath(path_str.to_string()));
+    }
     let path = Path::new(path_str);
     if path.is_absolute() {
         return Err(GenerationError::UnsafeTargetPath(path_str.to_string()));
@@ -673,11 +685,13 @@ fn validate_relative_path(path_str: &str) -> Result<(), GenerationError> {
     let mut has_normal = false;
     for component in path.components() {
         match component {
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+            Component::CurDir
+            | Component::ParentDir
+            | Component::RootDir
+            | Component::Prefix(_) => {
                 return Err(GenerationError::UnsafeTargetPath(path_str.to_string()));
             }
             Component::Normal(_) => has_normal = true,
-            Component::CurDir => {}
         }
     }
     if !has_normal {
@@ -978,6 +992,8 @@ mod tests {
         assert!(validate_relative_path("").is_err());
         assert!(validate_relative_path(".").is_err());
         assert!(validate_relative_path("./").is_err());
+        assert!(validate_relative_path("./Program.cs").is_err());
+        assert!(validate_relative_path("src/./index.mjs").is_err());
         assert!(validate_relative_path("src/index.mjs").is_ok());
     }
 

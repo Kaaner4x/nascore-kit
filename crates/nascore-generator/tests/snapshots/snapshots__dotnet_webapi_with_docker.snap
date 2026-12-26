@@ -1,0 +1,59 @@
+---
+source: crates/nascore-generator/tests/snapshots.rs
+expression: output
+---
+=== FILE: Program.cs ===
+// <nascore:usings>
+
+var builder = WebApplication.CreateBuilder(args);
+// <nascore:services>
+
+var app = builder.Build();
+// <nascore:middleware>
+
+app.MapGet("/", () => "Shop çalışıyor");
+// <nascore:endpoints>
+
+app.Run();
+
+=== FILE: Shop.csproj ===
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+
+=== FILE: appsettings.json ===
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "AllowedHosts": "*"
+}
+
+=== FILE: docker-compose.yml ===
+services:
+  shop:
+    container_name: shop
+    restart: unless-stopped
+    # <nascore:service-config>
+
+# <nascore:services>
+
+=== FILE: nascore.json ===
+{
+  "nascoreVersion": "<VERSION>",
+  "blueprint": "dotnet.webapi",
+  "projectName": "Shop",
+  "options": {
+    "tfm": "net10.0"
+  },
+  "features": [
+    "mod.docker"
+  ]
+}

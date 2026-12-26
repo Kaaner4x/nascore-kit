@@ -432,6 +432,8 @@ FodyWeavers.xsd
 # Yerel gizli bilgiler ve ortam dosyalarÄ±
 .env.*
 !.env.example
+!.env.*.sbn
+!templates/**/.env.*
 *.local.json
 secrets.json
 # Test ve kapsam Ã§Ä±ktÄ±larÄ±
@@ -463,3 +465,4 @@ Thumbs.db
 skills/
 .agents/
 *.tmp.md
+.docs/
