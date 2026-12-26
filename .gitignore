@@ -455,6 +455,10 @@ Thumbs.db
 .obsidian/plugins/*/*
 !.obsidian/plugins/*/data.json
 
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
 # Yerel skill dosyaları
 skills/
 .agents/

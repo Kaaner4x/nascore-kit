@@ -1,8 +1,8 @@
 # Nascore
 
-**.N**et **A**rchitecture **S**caffolding **Core**: ASP.NET Core projeleri için etkileşimli mimari iskelet aracı.
+Composable, deterministic project scaffolding CLI written in **Rust**.
 
-> Durum: Aşama 0 (temel altyapı). Henüz kullanıma hazır değil.
+> Durum: Aşama 0 (Rust çekirdek ve temel CLI hazır). Önceki C#/.NET 10 prototipi `legacy-dotnet` dalında arşivlenmiştir.
 
 ## Dokümanlar
 - [Proje dokümanı](docs/nascore_proje_dok_man.md)
@@ -12,24 +12,39 @@
 
 ## Yapı
 ```
-src/    Nascore.Cli, Engine, Catalog, Templates, Generators, Shared
-tests/  Nascore.Engine.Tests
-catalog/ Özellik manifestleri (YAML)
-docs/   Dokümantasyon
+crates/
+  nascore-catalog/    YAML özellik manifest yükleyici ve kayıt defteri
+  nascore-engine/     Bağımlılık ve çakışma çözümleyici (feature graph)
+  nascore-generator/  MiniJinja şablon, işaretçi yama ve JSON merge motoru
+  nascore-cli/        Etkileşimli ve bayrak tabanlı İngilizce CLI (`nascore`)
+catalog/              Özellik manifestleri (YAML)
+templates/            Gömülü şablon dosyaları
+docs/                 Dokümantasyon ve ADR'ler
 ```
 
-## Obsidian ile kullanım
-Repo kökü aynı zamanda bir Obsidian vault'udur (`.obsidian/` ayarları repoda).
-1. Obsidian → "Open folder as vault" → bu klasörü seçin.
-2. Settings → Community plugins → "Turn on community plugins" (Restricted mode'u kapatın).
-3. Eklenti dosyaları yoksa `scripts/install-obsidian-git.ps1` çalıştırın, sonra Obsidian'ı yeniden başlatıp "Git" eklentisini etkinleştirin.
+## Hızlı Kullanım
+```bash
+# Özellik kataloğunu listele
+cargo run -p nascore-cli -- list
 
-Varsayılan: 10 dakikada bir otomatik commit ve pull; otomatik push kapalı (her push CI çalıştırır). Push için komut paleti → "Git: Push".
+# Bir özelliği açıkla
+cargo run -p nascore-cli -- explain auth.jwt
+
+# Ortam kontrolleri
+cargo run -p nascore-cli -- doctor
+
+# Yeni proje oluştur (etkileşimli)
+cargo run -p nascore-cli -- new
+
+# Yeni proje oluştur (etkileşimsiz + önizleme)
+cargo run -p nascore-cli -- new Shop --tfm net10.0 --features auth.jwt,mod.healthchecks --dry-run --yes
+```
 
 ## Geliştirme
-```
-dotnet build
-dotnet test
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 Lisans: MIT

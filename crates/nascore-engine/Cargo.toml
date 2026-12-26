@@ -1,0 +1,12 @@
+[package]
+name = "nascore-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nascore-catalog = { path = "../nascore-catalog" }
+thiserror.workspace = true
+
+[lints]
+workspace = true

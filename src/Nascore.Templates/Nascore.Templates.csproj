@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <EmbeddedResource Include="Resources\**\*" WithCulture="false" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
-  </ItemGroup>
-</Project>

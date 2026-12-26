@@ -1,0 +1,19 @@
+[package]
+name = "nascore-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "nascore"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+inquire.workspace = true
+nascore-catalog = { path = "../nascore-catalog" }
+nascore-engine = { path = "../nascore-engine" }
+nascore-generator = { path = "../nascore-generator" }
+
+[lints]
+workspace = true
