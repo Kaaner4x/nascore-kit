@@ -1,0 +1,13 @@
+kind: kit
+id: changelog
+displayName: Keep a Changelog (CHANGELOG.md)
+category: docs
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Keep a Changelog ve SemVer uyumlu CHANGELOG.md dosyası oluşturur."
+  en: "Generates a Keep a Changelog + SemVer compliant CHANGELOG.md."
+options: []
+files:
+  - template: kits/changelog/CHANGELOG.md.sbn
+    target: CHANGELOG.md

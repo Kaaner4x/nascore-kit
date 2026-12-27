@@ -1,0 +1,2 @@
+# Default code owners for {{ project_name }}
+* {{ owner | default("@your-handle") }}

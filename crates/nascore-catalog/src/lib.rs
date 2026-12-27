@@ -51,6 +51,9 @@ pub enum CatalogError {
 
     #[error("duplicate stack id: {0}")]
     DuplicateStackId(String),
+
+    #[error("duplicate kit id: {0}")]
+    DuplicateKitId(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -387,11 +390,90 @@ impl FeatureRegistry {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KitMergeStrategy {
+    #[default]
+    Error,
+    AppendLines,
+}
+
+impl KitMergeStrategy {
+    fn parse(value: &str, source_name: &str) -> Result<Self, CatalogError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "error" | "fail" => Ok(Self::Error),
+            "append-lines" | "append_lines" | "append" => Ok(Self::AppendLines),
+            other => Err(CatalogError::InvalidField {
+                field: "files.merge",
+                value: other.to_string(),
+                source_name: source_name.to_string(),
+            }),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KitFileTemplate {
+    pub template: String,
+    pub target: String,
+    pub merge: KitMergeStrategy,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KitDefinition {
+    pub id: String,
+    pub display_name: String,
+    pub category: String,
+    pub tier: String,
+    pub last_reviewed: Option<String>,
+    pub summary: BTreeMap<String, String>,
+    pub options: Vec<BlueprintOption>,
+    pub files: Vec<KitFileTemplate>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct KitRegistry {
+    kits: BTreeMap<String, KitDefinition>,
+}
+
+impl KitRegistry {
+    pub fn new(items: impl IntoIterator<Item = KitDefinition>) -> Result<Self, CatalogError> {
+        let mut kits = BTreeMap::new();
+        for item in items {
+            if kits.contains_key(&item.id) {
+                return Err(CatalogError::DuplicateKitId(item.id));
+            }
+            kits.insert(item.id.clone(), item);
+        }
+        Ok(Self { kits })
+    }
+
+    #[must_use]
+    pub fn get(&self, id: &str) -> Option<&KitDefinition> {
+        self.kits.get(id)
+    }
+
+    #[must_use]
+    pub fn all(&self) -> Vec<&KitDefinition> {
+        self.kits.values().collect()
+    }
+
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.kits.len()
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.kits.is_empty()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Catalog {
     pub stacks: StackRegistry,
     pub blueprints: BlueprintRegistry,
     pub features: FeatureRegistry,
+    pub kits: KitRegistry,
 }
 
 impl Catalog {
@@ -407,10 +489,20 @@ impl Catalog {
         blueprints: impl IntoIterator<Item = BlueprintDefinition>,
         features: impl IntoIterator<Item = FeatureDefinition>,
     ) -> Result<Self, CatalogError> {
+        Self::with_all(stacks, blueprints, features, std::iter::empty())
+    }
+
+    pub fn with_all(
+        stacks: impl IntoIterator<Item = StackDefinition>,
+        blueprints: impl IntoIterator<Item = BlueprintDefinition>,
+        features: impl IntoIterator<Item = FeatureDefinition>,
+        kits: impl IntoIterator<Item = KitDefinition>,
+    ) -> Result<Self, CatalogError> {
         Ok(Self {
             stacks: StackRegistry::new(stacks)?,
             blueprints: BlueprintRegistry::new(blueprints)?,
             features: FeatureRegistry::new(features)?,
+            kits: KitRegistry::new(kits)?,
         })
     }
 
@@ -492,6 +584,7 @@ enum ManifestKind {
     Stack,
     Blueprint,
     Feature,
+    Kit,
 }
 
 pub struct CatalogLoader;
@@ -509,6 +602,7 @@ impl CatalogLoader {
         let mut stacks = Vec::new();
         let mut blueprints = Vec::new();
         let mut features = Vec::new();
+        let mut kits = Vec::new();
         for (path, content) in yaml_entries {
             match detect_manifest_kind(content, Path::new(&path), &path)? {
                 ManifestKind::Stack => {
@@ -520,10 +614,13 @@ impl CatalogLoader {
                 ManifestKind::Feature => {
                     features.push(Self::parse_yaml(content, &path)?);
                 }
+                ManifestKind::Kit => {
+                    kits.push(Self::parse_kit_yaml(content, &path)?);
+                }
             }
         }
 
-        Catalog::with_stacks(stacks, blueprints, features)
+        Catalog::with_all(stacks, blueprints, features, kits)
     }
 
     pub fn load_catalog_from_directory(dir: &Path) -> Result<Catalog, CatalogError> {
@@ -538,6 +635,7 @@ impl CatalogLoader {
         let mut stacks = Vec::new();
         let mut blueprints = Vec::new();
         let mut features = Vec::new();
+        let mut kits = Vec::new();
         for path in paths {
             let source_name = path.display().to_string();
             let text = fs::read_to_string(&path).map_err(|source| CatalogError::Io {
@@ -555,10 +653,13 @@ impl CatalogLoader {
                 ManifestKind::Feature => {
                     features.push(Self::parse_yaml(&text, &source_name)?);
                 }
+                ManifestKind::Kit => {
+                    kits.push(Self::parse_kit_yaml(&text, &source_name)?);
+                }
             }
         }
 
-        Catalog::with_stacks(stacks, blueprints, features)
+        Catalog::with_all(stacks, blueprints, features, kits)
     }
 
     pub fn load_embedded() -> Result<FeatureRegistry, CatalogError> {
@@ -807,6 +908,94 @@ impl CatalogLoader {
             json_merges,
         })
     }
+
+    pub fn parse_kit_yaml(yaml: &str, source_name: &str) -> Result<KitDefinition, CatalogError> {
+        if yaml.trim().is_empty() {
+            return Err(CatalogError::Parse {
+                source_name: source_name.to_string(),
+                message: "empty manifest".to_string(),
+            });
+        }
+
+        let dto: KitManifestDto = serde_yml::from_str(yaml).map_err(|err| CatalogError::Parse {
+            source_name: source_name.to_string(),
+            message: err.to_string(),
+        })?;
+
+        let id = require_non_empty(dto.id, "id", "<unknown>", source_name)?;
+        let display_name = require_non_empty(dto.display_name, "displayName", &id, source_name)?;
+        let tier = match dto.tier {
+            Some(t) if !t.trim().is_empty() => t,
+            _ => "core".to_string(),
+        };
+
+        let mut seen_options = std::collections::BTreeSet::new();
+        let options = dto
+            .options
+            .unwrap_or_default()
+            .into_iter()
+            .map(|o| {
+                let name = require_non_empty(o.name, "options.name", &id, source_name)?;
+                if !seen_options.insert(name.clone()) {
+                    return Err(CatalogError::InvalidField {
+                        field: "options.name",
+                        value: name,
+                        source_name: source_name.to_string(),
+                    });
+                }
+                let label = match o.label {
+                    Some(l) if !l.trim().is_empty() => l,
+                    _ => name.clone(),
+                };
+                let choices = o.choices.unwrap_or_default();
+                if let Some(ref def) = o.default
+                    && !choices.is_empty()
+                    && !choices.iter().any(|c| c == def)
+                {
+                    return Err(CatalogError::InvalidField {
+                        field: "options.default",
+                        value: def.clone(),
+                        source_name: source_name.to_string(),
+                    });
+                }
+                Ok(BlueprintOption {
+                    name,
+                    label,
+                    default: o.default,
+                    choices,
+                    required: o.required.unwrap_or(false),
+                })
+            })
+            .collect::<Result<Vec<_>, CatalogError>>()?;
+
+        let files = dto
+            .files
+            .unwrap_or_default()
+            .into_iter()
+            .map(|f| {
+                let merge = match f.merge {
+                    Some(m) if !m.trim().is_empty() => KitMergeStrategy::parse(&m, source_name)?,
+                    _ => KitMergeStrategy::Error,
+                };
+                Ok(KitFileTemplate {
+                    template: require_non_empty(f.template, "files.template", &id, source_name)?,
+                    target: require_non_empty(f.target, "files.target", &id, source_name)?,
+                    merge,
+                })
+            })
+            .collect::<Result<Vec<_>, CatalogError>>()?;
+
+        Ok(KitDefinition {
+            id,
+            display_name,
+            category: dto.category.unwrap_or_default(),
+            tier,
+            last_reviewed: dto.last_reviewed,
+            summary: dto.summary.unwrap_or_default(),
+            options,
+            files,
+        })
+    }
 }
 
 fn detect_manifest_kind(
@@ -831,6 +1020,7 @@ fn detect_manifest_kind(
         Some("stack") => Ok(ManifestKind::Stack),
         Some("blueprint") => Ok(ManifestKind::Blueprint),
         Some("feature") => Ok(ManifestKind::Feature),
+        Some("kit") => Ok(ManifestKind::Kit),
         Some(other) => Err(CatalogError::InvalidField {
             field: "kind",
             value: other.to_string(),
@@ -847,6 +1037,11 @@ fn detect_manifest_kind(
                 .any(|c| c.as_os_str().eq_ignore_ascii_case("blueprints"))
             {
                 Ok(ManifestKind::Blueprint)
+            } else if path
+                .components()
+                .any(|c| c.as_os_str().eq_ignore_ascii_case("kits"))
+            {
+                Ok(ManifestKind::Kit)
             } else {
                 Ok(ManifestKind::Feature)
             }
@@ -949,6 +1144,27 @@ struct BlueprintOptionDto {
     default: Option<String>,
     choices: Option<Vec<String>>,
     required: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KitManifestDto {
+    id: Option<String>,
+    display_name: Option<String>,
+    category: Option<String>,
+    tier: Option<String>,
+    last_reviewed: Option<String>,
+    summary: Option<BTreeMap<String, String>>,
+    options: Option<Vec<BlueprintOptionDto>>,
+    files: Option<Vec<KitFileTemplateDto>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KitFileTemplateDto {
+    template: Option<String>,
+    target: Option<String>,
+    merge: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

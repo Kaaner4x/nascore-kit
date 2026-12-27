@@ -1,0 +1,23 @@
+kind: kit
+id: github-kit
+displayName: GitHub Collaboration Kit
+category: collaboration
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "PR şablonu, Bug/Feature Issue şablonları ve CODEOWNERS dosyalarını .github/ altına ekler."
+  en: "Adds PR template, Bug/Feature issue templates, and CODEOWNERS under .github/."
+options:
+  - name: owner
+    label: Default CODEOWNERS handle (e.g. @username)
+    default: "@your-handle"
+    required: false
+files:
+  - template: kits/github-kit/PULL_REQUEST_TEMPLATE.md.sbn
+    target: .github/PULL_REQUEST_TEMPLATE.md
+  - template: kits/github-kit/bug_report.md.sbn
+    target: .github/ISSUE_TEMPLATE/bug_report.md
+  - template: kits/github-kit/feature_request.md.sbn
+    target: .github/ISSUE_TEMPLATE/feature_request.md
+  - template: kits/github-kit/CODEOWNERS.sbn
+    target: .github/CODEOWNERS

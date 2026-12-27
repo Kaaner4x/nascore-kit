@@ -1,0 +1,10 @@
+# Contributing to {{ project_name }}
+
+Thank you for your interest in contributing!
+
+## Workflow
+
+1. Fork or branch from `main` using `feature/<name>` or `fix/<name>`.
+2. Follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `chore:`).
+3. Ensure tests, formatting, and linters pass before opening a Pull Request.
+4. Keep PRs focused and small where possible.

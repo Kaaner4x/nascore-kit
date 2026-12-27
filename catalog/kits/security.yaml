@@ -1,0 +1,17 @@
+kind: kit
+id: security
+displayName: SECURITY.md Policy
+category: security
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Güvenlik açığı bildirim süreci ve desteklenen sürümler için SECURITY.md dosyası oluşturur."
+  en: "Generates a SECURITY.md vulnerability disclosure policy and supported versions table."
+options:
+  - name: security_email
+    label: Security contact email
+    default: "security@example.com"
+    required: false
+files:
+  - template: kits/security/SECURITY.md.sbn
+    target: SECURITY.md

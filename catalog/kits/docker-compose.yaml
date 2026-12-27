@@ -1,0 +1,17 @@
+kind: kit
+id: docker-compose
+displayName: Docker Compose
+category: containers
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Sağlık kontrolü ve genişletilebilir servis slotuyla docker-compose.yml ekler."
+  en: "Adds a docker-compose.yml with healthcheck and extensible service marker."
+options:
+  - name: port
+    label: Exposed host/container port
+    default: "8080"
+    required: true
+files:
+  - template: kits/docker-compose/docker-compose.yml.sbn
+    target: docker-compose.yml

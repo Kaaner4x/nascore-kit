@@ -1,0 +1,13 @@
+kind: kit
+id: editorconfig
+displayName: Multi-Language .editorconfig
+category: hygiene
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Farklı editörler arasında tutarlı girinti, satır sonu ve UTF-8 kuralları için kapsamlı .editorconfig ekler."
+  en: "Adds a multi-language .editorconfig for consistent indentation, line endings, and encoding."
+options: []
+files:
+  - template: kits/editorconfig/editorconfig.sbn
+    target: .editorconfig

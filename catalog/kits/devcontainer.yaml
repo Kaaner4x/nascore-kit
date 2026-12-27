@@ -1,0 +1,13 @@
+kind: kit
+id: devcontainer
+displayName: VS Code / Codespaces Dev Container
+category: containers
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Algılanan teknolojiye göre uyarlanan .devcontainer/devcontainer.json ortam tanımı ekler."
+  en: "Adds a stack-aware .devcontainer/devcontainer.json for VS Code and GitHub Codespaces."
+options: []
+files:
+  - template: kits/devcontainer/devcontainer.json.sbn
+    target: .devcontainer/devcontainer.json

@@ -1,0 +1,13 @@
+kind: kit
+id: contributing
+displayName: CONTRIBUTING.md Guide
+category: collaboration
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Dal kuralları, Conventional Commits ve PR kontrol listesi içeren CONTRIBUTING.md oluşturur."
+  en: "Generates a CONTRIBUTING.md guide with branching, Conventional Commits, and PR checklist."
+options: []
+files:
+  - template: kits/contributing/CONTRIBUTING.md.sbn
+    target: CONTRIBUTING.md

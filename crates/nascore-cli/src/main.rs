@@ -4,10 +4,13 @@ use std::process::{Command, ExitCode};
 
 use clap::{Parser, Subcommand};
 use inquire::{Confirm, MultiSelect, Select, Text};
-use nascore_catalog::{BlueprintDefinition, Catalog, CatalogLoader, FeatureDefinition};
+use nascore_catalog::{
+    BlueprintDefinition, Catalog, CatalogLoader, FeatureDefinition, KitDefinition,
+};
 use nascore_generator::{
-    AddFeaturesRequest, CatalogValidator, FileChangeKind, GenerationRequest, ProjectGenerator,
-    TemplateSource, ValidationReport, ValidationSeverity,
+    AddFeaturesRequest, CatalogValidator, FileChangeKind, GenerationRequest, InitKitsRequest,
+    ProjectGenerator, TemplateSource, ValidationReport, ValidationSeverity, detect_project_stacks,
+    infer_project_name,
 };
 
 #[derive(Debug, Parser)]
@@ -94,15 +97,54 @@ enum Commands {
         force: bool,
     },
 
-    /// List available stacks, blueprints, and features in the catalog
+    /// Dynamically add standalone project files & kits (.gitignore, Dockerfile, README, LICENSE, etc.) to any repo
+    Init {
+        /// Kit ID(s) to generate (prompted interactively if omitted; e.g. gitignore, docker, readme)
+        #[arg(value_delimiter = ',')]
+        kits: Vec<String>,
+
+        /// Target directory (defaults to current directory)
+        #[arg(short, long, default_value = ".")]
+        dir: PathBuf,
+
+        /// Project name override (defaults to target folder name)
+        #[arg(short, long)]
+        name: Option<String>,
+
+        /// Stack(s) to tailor files for (auto-detected from directory if omitted; e.g. dotnet,node)
+        #[arg(short, long, value_delimiter = ',')]
+        stack: Vec<String>,
+
+        /// Kit option in key=value format (repeatable, e.g. --opt license=MIT --opt port=8080)
+        #[arg(long = "opt", value_name = "KEY=VALUE")]
+        options: Vec<String>,
+
+        /// Preview planned file changes without writing to disk
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Overwrite existing files on disk instead of failing or merging
+        #[arg(long)]
+        force: bool,
+
+        /// Skip interactive prompts and use defaults/flags
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
+
+    /// List available stacks, blueprints, features, and kits in the catalog
     List {
         /// Show only blueprints
-        #[arg(long, conflicts_with = "features")]
+        #[arg(long, conflicts_with_all = ["features", "kits"])]
         blueprints: bool,
 
         /// Show only features
-        #[arg(long, conflicts_with = "blueprints")]
+        #[arg(long, conflicts_with_all = ["blueprints", "kits"])]
         features: bool,
+
+        /// Show only dynamic init kits
+        #[arg(long, conflicts_with_all = ["blueprints", "features", "stack", "blueprint"])]
+        kits: bool,
 
         /// Filter blueprints by stack ID (e.g. dotnet, nextjs, node)
         #[arg(short, long, conflicts_with = "blueprint")]
@@ -200,9 +242,25 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             handle_add(&catalog, features, &dir, dry_run, clean_markers, force)?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Init {
+            kits,
+            dir,
+            name,
+            stack,
+            options,
+            dry_run,
+            force,
+            yes,
+        } => {
+            handle_init(
+                &catalog, kits, &dir, name, stack, &options, dry_run, force, yes,
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::List {
             blueprints,
             features,
+            kits,
             stack,
             blueprint,
         } => {
@@ -210,6 +268,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 &catalog,
                 blueprints,
                 features,
+                kits,
                 stack.as_deref(),
                 blueprint.as_deref(),
             )?;
@@ -540,11 +599,14 @@ fn handle_list(
     catalog: &Catalog,
     only_blueprints: bool,
     only_features: bool,
+    only_kits: bool,
     filter_stack: Option<&str>,
     filter_blueprint: Option<&str>,
 ) -> Result<(), String> {
-    let show_blueprints = !only_features && filter_blueprint.is_none();
-    let show_features = !only_blueprints;
+    let show_blueprints = !only_features && !only_kits && filter_blueprint.is_none();
+    let show_features = !only_blueprints && !only_kits;
+    let show_kits =
+        !only_blueprints && !only_features && filter_stack.is_none() && filter_blueprint.is_none();
 
     if show_blueprints {
         let groups = catalog.stack_groups();
@@ -608,6 +670,18 @@ fn handle_list(
                 format_feature_scope(feature),
                 feature.display_name
             );
+        }
+    }
+
+    if show_kits {
+        if show_blueprints || show_features {
+            println!();
+        }
+        println!("KITS (for `nascore init` in any repo)");
+        println!("{:<22} {:<14} NAME", "ID", "CATEGORY");
+        println!("{}", "-".repeat(66));
+        for kit in catalog.kits.all() {
+            println!("{:<22} {:<14} {}", kit.id, kit.category, kit.display_name);
         }
     }
 
@@ -713,7 +787,210 @@ fn handle_explain(catalog: &Catalog, id: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    Err(format!("unknown stack, blueprint, or feature: {id}"))
+    if let Some(kit) = catalog.kits.get(id) {
+        explain_kit(kit);
+        return Ok(());
+    }
+
+    Err(format!("unknown stack, blueprint, feature, or kit: {id}"))
+}
+
+fn explain_kit(kit: &KitDefinition) {
+    println!("{} ({}) [kit]", kit.display_name, kit.id);
+    println!("Category: {} | Tier: {}", kit.category, kit.tier);
+    if let Some(summary) = kit.summary.get("en").or_else(|| kit.summary.get("tr")) {
+        println!("\nSummary:\n  {summary}");
+    }
+    if !kit.options.is_empty() {
+        println!("\nOptions:");
+        for opt in &kit.options {
+            let default_part = opt
+                .default
+                .as_deref()
+                .map_or_else(String::new, |d| format!(" (default: {d})"));
+            let choices_part = if opt.choices.is_empty() {
+                String::new()
+            } else {
+                format!(" [{}]", opt.choices.join(" | "))
+            };
+            println!(
+                "  - {}: {}{default_part}{choices_part}",
+                opt.name, opt.label
+            );
+        }
+    }
+    let targets: Vec<&str> = kit.files.iter().map(|f| f.target.as_str()).collect();
+    println!("\nFiles: {}", targets.join(", "));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn handle_init(
+    catalog: &Catalog,
+    kits: Vec<String>,
+    dir: &std::path::Path,
+    name: Option<String>,
+    stacks: Vec<String>,
+    raw_options: &[String],
+    dry_run: bool,
+    force: bool,
+    yes: bool,
+) -> Result<(), String> {
+    let selected_kit_ids = if kits.is_empty() {
+        if yes {
+            return Err(
+                "no kits specified (pass kit IDs or omit --yes for interactive selection)"
+                    .to_string(),
+            );
+        }
+        let all_kits = catalog.kits.all();
+        if all_kits.is_empty() {
+            return Err("no kits available in catalog".to_string());
+        }
+        let labels: Vec<String> = all_kits
+            .iter()
+            .map(|k| format!("{:<16} [{}] {}", k.id, k.category, k.display_name))
+            .collect();
+        let picked = MultiSelect::new("Select files/kits to add to this project:", labels)
+            .prompt()
+            .map_err(|e| e.to_string())?;
+        picked
+            .into_iter()
+            .filter_map(|label| label.split_whitespace().next().map(String::from))
+            .collect()
+    } else {
+        kits
+    };
+
+    if selected_kit_ids.is_empty() {
+        println!("No kits selected.");
+        return Ok(());
+    }
+
+    let mut option_map = parse_option_pairs(raw_options)?;
+    if !yes {
+        let mut selected_defs: Vec<&KitDefinition> = Vec::new();
+        for id in &selected_kit_ids {
+            if let Some(kit) = catalog.kits.get(id) {
+                selected_defs.push(kit);
+            }
+        }
+        prompt_missing_kit_options(&selected_defs, &mut option_map)?;
+    }
+
+    let resolved_name = name.or_else(|| Some(infer_project_name(dir)));
+    let resolved_stacks = if stacks.is_empty() {
+        detect_project_stacks(dir)
+    } else {
+        stacks
+    };
+
+    let request = InitKitsRequest {
+        project_dir: dir.to_path_buf(),
+        project_name: resolved_name,
+        stacks: resolved_stacks,
+        kits: selected_kit_ids,
+        options: option_map,
+        force,
+    };
+
+    let generator = ProjectGenerator::new(catalog);
+    let plan = generator.plan_init(&request).map_err(|e| e.to_string())?;
+    print_init_plan(dir, &plan);
+
+    if plan.is_noop() {
+        println!("\nEverything is already up to date. No file changes needed.");
+        return Ok(());
+    }
+
+    if dry_run {
+        println!("\nDry run complete. No files were written.");
+        return Ok(());
+    }
+
+    if !yes {
+        let confirmed = Confirm::new("Apply these file changes?")
+            .with_default(true)
+            .prompt()
+            .map_err(|e| e.to_string())?;
+        if !confirmed {
+            println!("Cancelled.");
+            return Ok(());
+        }
+    }
+
+    generator
+        .apply_init_plan(dir, &plan)
+        .map_err(|e| e.to_string())?;
+    println!(
+        "\nDone! Added {} kit(s) to {}.",
+        plan.kits.len(),
+        dir.display()
+    );
+    Ok(())
+}
+
+fn print_init_plan(dir: &std::path::Path, plan: &nascore_generator::InitKitsPlan) {
+    println!("Project:   {}", plan.project_name);
+    println!("Directory: {}", dir.display());
+    println!(
+        "Stacks:    {}",
+        if plan.stacks.is_empty() {
+            "(generic / auto)".to_string()
+        } else {
+            plan.stacks.join(", ")
+        }
+    );
+    println!("Kits:      {}", plan.kits.join(", "));
+    if !plan.options.is_empty() {
+        let formatted: Vec<String> = plan
+            .options
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
+        println!("Options:   {}", formatted.join(", "));
+    }
+    if !plan.file_changes.is_empty() || !plan.skipped_files.is_empty() {
+        println!("File changes ({}):", plan.file_changes.len());
+        for (path, (kind, _)) in &plan.file_changes {
+            let prefix = match kind {
+                FileChangeKind::Created => "+",
+                FileChangeKind::Modified => "~",
+            };
+            println!("  {prefix} {path}");
+        }
+        for skipped in &plan.skipped_files {
+            println!("  = {skipped} (already up to date)");
+        }
+    }
+}
+
+fn prompt_missing_kit_options(
+    kits: &[&KitDefinition],
+    option_map: &mut BTreeMap<String, String>,
+) -> Result<(), String> {
+    for kit in kits {
+        for opt in &kit.options {
+            if option_map.contains_key(&opt.name) {
+                continue;
+            }
+            let prompt_label = format!("[{}] {}:", kit.id, opt.label);
+            let value = if opt.choices.is_empty() {
+                let mut text = Text::new(&prompt_label);
+                if let Some(def) = &opt.default {
+                    text = text.with_default(def);
+                }
+                text.prompt().map_err(|e| e.to_string())?
+            } else {
+                Select::new(&prompt_label, opt.choices.clone())
+                    .prompt()
+                    .map_err(|e| e.to_string())?
+            };
+            if !value.trim().is_empty() {
+                option_map.insert(opt.name.clone(), value);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn handle_doctor(catalog: &Catalog) {
@@ -800,8 +1077,8 @@ fn handle_validate(
 
 fn print_validation_report(report: &ValidationReport) {
     println!(
-        "Validating catalog ({} stacks, {} blueprints, {} features)...",
-        report.stats.stacks, report.stats.blueprints, report.stats.features
+        "Validating catalog ({} stacks, {} blueprints, {} features, {} kits)...",
+        report.stats.stacks, report.stats.blueprints, report.stats.features, report.stats.kits
     );
 
     let has_load_error = report.issues.iter().any(|i| i.code == "catalog.load");
@@ -1320,5 +1597,64 @@ mod tests {
                 .expect("read overwritten ci")
                 .contains("Setup Node.js")
         );
+    }
+
+    #[test]
+    fn cli_init_list_kits_and_explain_work_end_to_end() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let dir = temp.path().join("AnyExistingRepo");
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        std::fs::write(dir.join("package.json"), "{}\n").expect("pkg");
+        let dir_str = dir.to_str().expect("utf8");
+
+        let list_kits = Cli::try_parse_from(["nascore", "list", "--kits"]).expect("parse list");
+        assert_eq!(run(list_kits).expect("run list --kits"), ExitCode::SUCCESS);
+
+        let explain_kit =
+            Cli::try_parse_from(["nascore", "explain", "gitignore"]).expect("parse explain");
+        assert_eq!(
+            run(explain_kit).expect("run explain gitignore"),
+            ExitCode::SUCCESS
+        );
+
+        let init_dry = Cli::try_parse_from([
+            "nascore",
+            "init",
+            "gitignore",
+            "docker",
+            "docker-compose",
+            "dockerignore",
+            "github-kit",
+            "devcontainer",
+            "--dir",
+            dir_str,
+            "--dry-run",
+            "--yes",
+        ])
+        .expect("parse init dry-run");
+        assert_eq!(run(init_dry).expect("run init dry-run"), ExitCode::SUCCESS);
+        assert!(!dir.join("Dockerfile").exists());
+
+        let init_apply = Cli::try_parse_from([
+            "nascore",
+            "init",
+            "gitignore",
+            "docker",
+            "docker-compose",
+            "dockerignore",
+            "github-kit",
+            "devcontainer",
+            "--dir",
+            dir_str,
+            "--yes",
+        ])
+        .expect("parse init apply");
+        assert_eq!(run(init_apply).expect("run init apply"), ExitCode::SUCCESS);
+        assert!(dir.join(".gitignore").is_file());
+        assert!(dir.join("Dockerfile").is_file());
+        assert!(dir.join("docker-compose.yml").is_file());
+        assert!(dir.join(".dockerignore").is_file());
+        assert!(dir.join(".github/PULL_REQUEST_TEMPLATE.md").is_file());
+        assert!(dir.join(".devcontainer/devcontainer.json").is_file());
     }
 }

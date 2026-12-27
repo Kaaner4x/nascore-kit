@@ -1,0 +1,89 @@
+{% if has_dotnet %}# syntax=docker/dockerfile:1
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY . .
+RUN dotnet restore
+RUN dotnet publish -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+WORKDIR /app
+USER app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_URLS=http://+:{{ port }}
+EXPOSE {{ port }}
+ENTRYPOINT ["dotnet", "{{ project_pascal }}.dll"]
+{% elif has_nextjs %}# syntax=docker/dockerfile:1
+FROM node:22-alpine AS deps
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+RUN npm run build
+
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT={{ port }}
+USER node
+COPY --from=build /app/package*.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/.next ./.next
+COPY --from=build /app/public ./public
+EXPOSE {{ port }}
+CMD ["npm", "run", "start"]
+{% elif has_node %}# syntax=docker/dockerfile:1
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT={{ port }}
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+USER node
+EXPOSE {{ port }}
+CMD ["npm", "start"]
+{% elif has_rust %}# syntax=docker/dockerfile:1
+FROM rust:1-bookworm AS build
+WORKDIR /app
+COPY . .
+RUN cargo build --release --locked
+
+FROM debian:bookworm-slim AS runtime
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/target/release/{{ project_slug }} /usr/local/bin/{{ project_slug }}
+EXPOSE {{ port }}
+ENTRYPOINT ["{{ project_slug }}"]
+{% elif has_go %}# syntax=docker/dockerfile:1
+FROM golang:1.24-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum* ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/app ./...
+
+FROM gcr.io/distroless/static-debian12:nonroot AS runtime
+COPY --from=build /out/app /app
+EXPOSE {{ port }}
+ENTRYPOINT ["/app"]
+{% elif has_python %}# syntax=docker/dockerfile:1
+FROM python:3.12-slim AS runtime
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+COPY pyproject.toml ./
+RUN pip install --no-cache-dir .
+COPY . .
+EXPOSE {{ port }}
+CMD ["python", "-m", "{{ project_snake }}"]
+{% else %}# syntax=docker/dockerfile:1
+FROM alpine:3.21 AS runtime
+WORKDIR /app
+COPY . .
+EXPOSE {{ port }}
+CMD ["sh", "-c", "echo '{{ project_name }} container running on port {{ port }}'"]
+{% endif %}

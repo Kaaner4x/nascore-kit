@@ -1,0 +1,17 @@
+kind: kit
+id: docker
+displayName: Multi-Stage Dockerfile
+category: containers
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Proje teknolojisine göre uyarlanan, üretim hazır çok aşamalı Dockerfile ekler."
+  en: "Adds a stack-aware, production-ready multi-stage Dockerfile."
+options:
+  - name: port
+    label: Exposed container port
+    default: "8080"
+    required: true
+files:
+  - template: kits/docker/Dockerfile.sbn
+    target: Dockerfile

@@ -1,0 +1,11 @@
+---
+name: Feature Request
+about: Propose an improvement or new capability for {{ project_name }}
+labels: enhancement
+---
+
+## Problem Statement
+
+## Proposed Solution
+
+## Alternatives Considered

@@ -1,0 +1,16 @@
+## Summary
+
+<!-- What changed and why? -->
+
+## Type of Change
+
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Refactor / cleanup
+- [ ] Documentation / tooling
+
+## Checklist
+
+- [ ] Tests added or updated
+- [ ] Linter and formatter pass locally
+- [ ] Documentation updated if needed

@@ -1,0 +1,14 @@
+kind: kit
+id: dockerignore
+displayName: Comprehensive .dockerignore
+category: containers
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Derleme bağlamını küçük ve gizli anahtarlardan arındırılmış tutan kapsamlı .dockerignore ekler veya birleştirir."
+  en: "Adds or merges a comprehensive .dockerignore to keep image builds fast and secret-free."
+options: []
+files:
+  - template: kits/dockerignore/dockerignore.sbn
+    target: .dockerignore
+    merge: append-lines

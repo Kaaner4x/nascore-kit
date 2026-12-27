@@ -1,0 +1,43 @@
+# Version control & editor metadata
+.git
+.gitignore
+.gitattributes
+.github
+.vscode
+.idea
+.vs
+.DS_Store
+Thumbs.db
+
+# Secrets & local environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+
+# Documentation & tests
+README.md
+CHANGELOG.md
+LICENSE
+docs/
+.docs/
+TestResults/
+coverage/
+
+# Build artifacts & dependencies
+node_modules/
+dist/
+build/
+.next/
+out/
+target/
+bin/
+obj/
+__pycache__/
+.venv/
+venv/
+.pytest_cache/
+.terraform/
+*.log

@@ -7,8 +7,8 @@ use nascore_engine::{FeatureResolver, ResolutionError};
 use serde::Serialize;
 
 use crate::{
-    GenerationRequest, PatchEngine, ProjectGenerator, TemplateSource, build_template_context,
-    render_inline, validate_relative_path,
+    GenerationRequest, InitKitsRequest, PatchEngine, ProjectGenerator, TemplateSource,
+    build_template_context, render_inline, validate_relative_path,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -33,6 +33,7 @@ pub struct ValidationStats {
     pub stacks: usize,
     pub blueprints: usize,
     pub features: usize,
+    pub kits: usize,
     pub templates_checked: usize,
     pub dry_run_combinations: usize,
 }
@@ -93,6 +94,7 @@ impl CatalogValidator {
             stacks: catalog.stacks.len(),
             blueprints: catalog.blueprints.len(),
             features: catalog.features.len(),
+            kits: catalog.kits.len(),
             templates_checked: 0,
             dry_run_combinations: 0,
         };
@@ -185,6 +187,30 @@ fn validate_schema(catalog: &Catalog, issues: &mut Vec<ValidationIssue>) {
                 "feature displayName is empty",
             );
         }
+    }
+
+    for kit in catalog.kits.all() {
+        let subject = format!("kit:{}", kit.id);
+        if kit.id.trim().is_empty() {
+            push_error(issues, "schema.empty_id", &subject, "kit id is empty");
+        }
+        if kit.display_name.trim().is_empty() {
+            push_error(
+                issues,
+                "schema.empty_display_name",
+                &subject,
+                "kit displayName is empty",
+            );
+        }
+        if kit.files.is_empty() {
+            push_error(
+                issues,
+                "schema.empty_kit_files",
+                &subject,
+                "kit declares no files",
+            );
+        }
+        validate_options(&kit.options, &subject, issues);
     }
 }
 
@@ -302,8 +328,16 @@ fn validate_blueprint_options(
     subject: &str,
     issues: &mut Vec<ValidationIssue>,
 ) {
+    validate_options(&bp.options, subject, issues);
+}
+
+fn validate_options(
+    options: &[nascore_catalog::BlueprintOption],
+    subject: &str,
+    issues: &mut Vec<ValidationIssue>,
+) {
     let mut seen_options = BTreeSet::new();
-    for opt in &bp.options {
+    for opt in options {
         if opt.name.trim().is_empty() {
             push_error(
                 issues,
@@ -378,6 +412,17 @@ fn validate_templates_and_paths(
             check_target_path(&subject, "jsonMerges.file", &merge.file, issues);
             template_refs
                 .entry(merge.template.clone())
+                .or_default()
+                .push(subject.clone());
+        }
+    }
+
+    for kit in catalog.kits.all() {
+        let subject = format!("kit:{}", kit.id);
+        for file in &kit.files {
+            check_target_path(&subject, "files.target", &file.target, issues);
+            template_refs
+                .entry(file.template.clone())
                 .or_default()
                 .push(subject.clone());
         }
@@ -820,6 +865,36 @@ fn validate_dry_run_plans(
                 std::slice::from_ref(&feat.id),
                 format!("combo:{}+{}", bp.id, feat.id),
                 issues,
+            );
+        }
+    }
+
+    for kit in catalog.kits.all() {
+        combinations += 1;
+        let mut kit_opts = BTreeMap::new();
+        for opt in &kit.options {
+            if let Some(def) = &opt.default {
+                kit_opts.insert(opt.name.clone(), def.clone());
+            } else if let Some(first) = opt.choices.first() {
+                kit_opts.insert(opt.name.clone(), first.clone());
+            } else if opt.required {
+                kit_opts.insert(opt.name.clone(), "sample".to_string());
+            }
+        }
+        let req = InitKitsRequest {
+            project_dir: PathBuf::from("nonexistent-validation-dir"),
+            project_name: Some("SampleApp".to_string()),
+            stacks: vec!["dotnet".to_string()],
+            kits: vec![kit.id.clone()],
+            options: kit_opts,
+            force: false,
+        };
+        if let Err(err) = generator.plan_init(&req) {
+            push_error(
+                issues,
+                "dry_run.failed",
+                format!("kit:{}", kit.id),
+                format!("dry-run kit init failed: {err}"),
             );
         }
     }

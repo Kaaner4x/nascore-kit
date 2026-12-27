@@ -1,0 +1,22 @@
+kind: kit
+id: readme
+displayName: Comprehensive README.md
+category: docs
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Teknolojiye duyarlı hızlı başlangıç, komutlar, proje yapısı ve katkı bölümleriyle kapsamlı README.md üretir."
+  en: "Generates a comprehensive, stack-aware README.md with Quick Start, structure, and commands."
+options:
+  - name: license
+    label: License badge/section name
+    default: MIT
+    choices:
+      - MIT
+      - Apache-2.0
+      - BSD-3-Clause
+      - GPL-3.0
+    required: false
+files:
+  - template: kits/readme/README.md.sbn
+    target: README.md

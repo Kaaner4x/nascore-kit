@@ -1,0 +1,30 @@
+kind: kit
+id: license
+displayName: Open-Source LICENSE
+category: legal
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "MIT, Apache-2.0, BSD-3-Clause veya GPL-3.0 açık kaynak lisans dosyası oluşturur."
+  en: "Generates an open-source LICENSE file (MIT, Apache-2.0, BSD-3-Clause, or GPL-3.0)."
+options:
+  - name: license
+    label: License type
+    default: MIT
+    choices:
+      - MIT
+      - Apache-2.0
+      - BSD-3-Clause
+      - GPL-3.0
+    required: true
+  - name: author
+    label: Copyright holder
+    default: "Project Contributors"
+    required: true
+  - name: year
+    label: Copyright year
+    default: "2026"
+    required: true
+files:
+  - template: kits/license/LICENSE.sbn
+    target: LICENSE

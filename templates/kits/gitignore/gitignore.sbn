@@ -1,0 +1,97 @@
+# === OS & Editors ===
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.vs/
+
+# === Secrets & Environment ===
+.env
+.env.*
+!.env.example
+*.local.json
+secrets.json
+*.pem
+*.key
+*.pfx
+
+# === Logs & Temporary Files ===
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+{% if has_dotnet or stacks | length == 0 %}
+# === .NET / C# ===
+bin/
+obj/
+TestResults/
+coverage/
+*.user
+*.suo
+*.nupkg
+*.snupkg
+*.trx
+{% endif %}{% if has_node or has_nextjs or stacks | length == 0 %}
+# === Node.js / TypeScript / Next.js ===
+node_modules/
+dist/
+build/
+.next/
+out/
+.turbo/
+.npm/
+.pnpm-store/
+*.tsbuildinfo
+{% endif %}{% if has_rust or stacks | length == 0 %}
+# === Rust ===
+/target/
+**/*.rs.bk
+{% endif %}{% if has_go %}
+# === Go ===
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+{% endif %}{% if has_python %}
+# === Python ===
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+*.egg-info/
+{% endif %}{% if has_embedded %}
+# === C / C++ / Embedded ===
+build/
+cmake-build-*/
+*.o
+*.obj
+*.elf
+*.hex
+*.bin
+*.map
+{% endif %}{% if has_terraform %}
+# === Terraform ===
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!terraform.tfvars.example
+{% endif %}

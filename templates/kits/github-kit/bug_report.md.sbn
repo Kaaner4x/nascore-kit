@@ -1,0 +1,19 @@
+---
+name: Bug Report
+about: Report a reproducible bug in {{ project_name }}
+labels: bug
+---
+
+## Describe the Bug
+
+## Steps to Reproduce
+
+1.
+2.
+
+## Expected Behavior
+
+## Environment
+
+- OS:
+- Version:

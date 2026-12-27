@@ -1,0 +1,13 @@
+services:
+  {{ project_slug }}:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: {{ project_slug }}
+    ports:
+      - "{{ port }}:{{ port }}"
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+  # <nascore:services>

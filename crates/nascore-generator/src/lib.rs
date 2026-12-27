@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 
 use include_dir::{Dir, include_dir};
 use minijinja::{Environment, Value as JinjaValue};
-use nascore_catalog::{Catalog, PackageFormat, PackageRef};
+use nascore_catalog::{Catalog, KitMergeStrategy, PackageFormat, PackageRef};
 use nascore_engine::{BlueprintResolver, ResolutionError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -60,6 +60,19 @@ pub enum GenerationError {
     #[error("no features specified to add")]
     NoFeaturesRequested,
 
+    #[error("no kits specified to initialize")]
+    NoKitsRequested,
+
+    #[error("unknown kit: {0}")]
+    UnknownKit(String),
+
+    #[error("invalid option '{option}' for kit '{kit}': {message}")]
+    InvalidKitOption {
+        kit: String,
+        option: String,
+        message: String,
+    },
+
     #[error("target file already exists: '{0}' (re-run with --force to overwrite)")]
     FileAlreadyExists(String),
 
@@ -104,6 +117,105 @@ impl TemplateSource {
             }
         }
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct InitKitsRequest {
+    pub project_dir: PathBuf,
+    pub project_name: Option<String>,
+    pub stacks: Vec<String>,
+    pub kits: Vec<String>,
+    pub options: BTreeMap<String, String>,
+    pub force: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct InitKitsPlan {
+    pub project_name: String,
+    pub stacks: Vec<String>,
+    pub kits: Vec<String>,
+    pub options: BTreeMap<String, String>,
+    pub file_changes: BTreeMap<String, (FileChangeKind, String)>,
+    pub skipped_files: Vec<String>,
+}
+
+impl InitKitsPlan {
+    #[must_use]
+    pub fn is_noop(&self) -> bool {
+        self.file_changes.is_empty()
+    }
+}
+
+/// Detects technology stacks present in `dir` by inspecting top-level (and `src/`) marker files.
+#[must_use]
+pub fn detect_project_stacks(dir: &Path) -> Vec<String> {
+    let mut found = BTreeSet::new();
+    let entries = fs::read_dir(dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .collect::<Vec<_>>();
+
+    let has_ext = |ext: &str| {
+        entries.iter().any(|name| {
+            Path::new(name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+        })
+    };
+    let has_file = |target: &str| entries.iter().any(|name| name.eq_ignore_ascii_case(target));
+
+    if has_ext("sln") || has_ext("csproj") || has_file("Directory.Build.props") {
+        found.insert("dotnet".to_string());
+    }
+    if has_file("next.config.ts") || has_file("next.config.mjs") || has_file("next.config.js") {
+        found.insert("nextjs".to_string());
+        found.insert("node".to_string());
+    } else if has_file("package.json") {
+        found.insert("node".to_string());
+    }
+    if has_file("Cargo.toml") || dir.join("src-tauri/Cargo.toml").is_file() {
+        found.insert("rust".to_string());
+    }
+    if has_file("go.mod") {
+        found.insert("go".to_string());
+    }
+    if has_file("pyproject.toml") || has_file("requirements.txt") {
+        found.insert("python".to_string());
+    }
+    if has_file("CMakeLists.txt") {
+        found.insert("embedded".to_string());
+    }
+    if has_ext("tf") {
+        found.insert("terraform".to_string());
+    }
+    if has_file("Chart.yaml") {
+        found.insert("k8s".to_string());
+    }
+    if has_file("docker-compose.yml")
+        || has_file("docker-compose.yaml")
+        || has_file("compose.yml")
+        || has_file("Dockerfile")
+    {
+        found.insert("docker".to_string());
+    }
+
+    found.into_iter().collect()
+}
+
+/// Infers a sensible project name from the directory's folder name (falling back to `"MyProject"`).
+#[must_use]
+pub fn infer_project_name(dir: &Path) -> String {
+    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    canonical
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .map_or_else(|| "MyProject".to_string(), String::from)
 }
 
 #[derive(Debug, Clone)]
@@ -787,6 +899,128 @@ impl<'a> ProjectGenerator<'a> {
         Ok(plan)
     }
 
+    pub fn plan_init(&self, request: &InitKitsRequest) -> Result<InitKitsPlan, GenerationError> {
+        let mut seen = BTreeSet::new();
+        let mut kit_ids = Vec::new();
+        for raw in &request.kits {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                kit_ids.push(trimmed.to_string());
+            }
+        }
+        if kit_ids.is_empty() {
+            return Err(GenerationError::NoKitsRequested);
+        }
+
+        let mut selected_kits = Vec::with_capacity(kit_ids.len());
+        for id in &kit_ids {
+            let kit = self
+                .catalog
+                .kits
+                .get(id)
+                .ok_or_else(|| GenerationError::UnknownKit(id.clone()))?;
+            selected_kits.push(kit);
+        }
+
+        let resolved_options = resolve_kit_options(&kit_ids, &selected_kits, &request.options)?;
+
+        let project_name = request
+            .project_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map_or_else(|| infer_project_name(&request.project_dir), String::from);
+
+        let stacks = if request.stacks.is_empty() {
+            detect_project_stacks(&request.project_dir)
+        } else {
+            let mut s = BTreeSet::new();
+            for st in &request.stacks {
+                let t = st.trim().to_ascii_lowercase();
+                if !t.is_empty() {
+                    s.insert(t);
+                }
+            }
+            s.into_iter().collect()
+        };
+
+        let ctx = build_kit_template_context(&project_name, &stacks, &resolved_options);
+        let mut staged: BTreeMap<String, (FileChangeKind, String)> = BTreeMap::new();
+        let mut skipped_files = Vec::new();
+
+        for kit in &selected_kits {
+            for file in &kit.files {
+                let target = render_inline(&file.target, &ctx, "kit.files.target")?;
+                validate_relative_path(&target)?;
+                let rendered = self.render_template(&file.template, &ctx)?;
+
+                let existing_content = if let Some((_, content)) = staged.get(&target) {
+                    Some(content.clone())
+                } else {
+                    let full = request.project_dir.join(&target);
+                    if full.is_file() {
+                        Some(
+                            fs::read_to_string(&full).map_err(|source| GenerationError::Io {
+                                path: full.display().to_string(),
+                                source,
+                            })?,
+                        )
+                    } else {
+                        None
+                    }
+                };
+
+                match (existing_content, file.merge, request.force) {
+                    (None, _, _) => {
+                        staged.insert(target, (FileChangeKind::Created, rendered));
+                    }
+                    (Some(_), _, true) => {
+                        let kind = determine_change_kind(&staged, &request.project_dir, &target);
+                        staged.insert(target, (kind, rendered));
+                    }
+                    (Some(existing), KitMergeStrategy::AppendLines, false) => {
+                        if let Some(merged) = merge_append_lines(&existing, &rendered) {
+                            let kind =
+                                determine_change_kind(&staged, &request.project_dir, &target);
+                            staged.insert(target, (kind, merged));
+                        } else {
+                            skipped_files.push(target);
+                        }
+                    }
+                    (Some(_), KitMergeStrategy::Error, false) => {
+                        return Err(GenerationError::FileAlreadyExists(target));
+                    }
+                }
+            }
+        }
+
+        Ok(InitKitsPlan {
+            project_name,
+            stacks,
+            kits: kit_ids,
+            options: resolved_options,
+            file_changes: staged,
+            skipped_files,
+        })
+    }
+
+    pub fn apply_init_plan(
+        &self,
+        project_dir: &Path,
+        plan: &InitKitsPlan,
+    ) -> Result<(), GenerationError> {
+        if plan.is_noop() {
+            return Ok(());
+        }
+        write_add_changes_with_rollback(project_dir, &plan.file_changes)
+    }
+
+    pub fn init_kits(&self, request: &InitKitsRequest) -> Result<InitKitsPlan, GenerationError> {
+        let plan = self.plan_init(request)?;
+        self.apply_init_plan(&request.project_dir, &plan)?;
+        Ok(plan)
+    }
+
     fn apply_feature_for_add(
         &self,
         feature: &nascore_catalog::FeatureDefinition,
@@ -1065,6 +1299,158 @@ fn build_template_context(
     map.insert("stack".to_string(), JinjaValue::from(stack));
     map.insert("features".to_string(), JinjaValue::from_serialize(features));
     JinjaValue::from_serialize(&map)
+}
+
+fn resolve_kit_options(
+    kit_ids: &[String],
+    selected_kits: &[&nascore_catalog::KitDefinition],
+    provided: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, GenerationError> {
+    let mut allowed = BTreeSet::new();
+    for kit in selected_kits {
+        for opt in &kit.options {
+            allowed.insert(opt.name.as_str());
+        }
+    }
+
+    for key in provided.keys() {
+        if !allowed.contains(key.as_str()) {
+            return Err(GenerationError::InvalidKitOption {
+                kit: kit_ids.join(", "),
+                option: key.clone(),
+                message: "unknown option for selected kit(s)".to_string(),
+            });
+        }
+    }
+
+    let mut resolved = BTreeMap::new();
+    for kit in selected_kits {
+        for opt in &kit.options {
+            let value = provided
+                .get(&opt.name)
+                .cloned()
+                .or_else(|| opt.default.clone());
+
+            match value {
+                Some(v) => {
+                    if !opt.choices.is_empty() && !opt.choices.iter().any(|c| c == &v) {
+                        return Err(GenerationError::InvalidKitOption {
+                            kit: kit.id.clone(),
+                            option: opt.name.clone(),
+                            message: format!(
+                                "invalid value '{v}'; expected one of: {}",
+                                opt.choices.join(", ")
+                            ),
+                        });
+                    }
+                    resolved.insert(opt.name.clone(), v);
+                }
+                None if opt.required => {
+                    return Err(GenerationError::InvalidKitOption {
+                        kit: kit.id.clone(),
+                        option: opt.name.clone(),
+                        message: "required option is missing".to_string(),
+                    });
+                }
+                None => {}
+            }
+        }
+    }
+    Ok(resolved)
+}
+
+pub(crate) fn build_kit_template_context(
+    project_name: &str,
+    stacks: &[String],
+    options: &BTreeMap<String, String>,
+) -> JinjaValue {
+    let mut map = BTreeMap::new();
+    for (k, v) in options {
+        map.insert(k.clone(), JinjaValue::from(v.as_str()));
+    }
+    let project_pascal = to_pascal_case(project_name);
+    let project_slug = to_slug(project_name);
+    let project_snake = to_snake_case(project_name);
+    let primary_stack = stacks.first().map_or("generic", String::as_str);
+
+    let has = |needle: &str| stacks.iter().any(|s| s == needle);
+    map.insert("options".to_string(), JinjaValue::from_serialize(options));
+    map.insert("project_name".to_string(), JinjaValue::from(project_name));
+    map.insert(
+        "project_pascal".to_string(),
+        JinjaValue::from(project_pascal),
+    );
+    map.insert("project_slug".to_string(), JinjaValue::from(project_slug));
+    map.insert("project_snake".to_string(), JinjaValue::from(project_snake));
+    map.insert("stacks".to_string(), JinjaValue::from_serialize(stacks));
+    map.insert("primary_stack".to_string(), JinjaValue::from(primary_stack));
+    map.insert("has_dotnet".to_string(), JinjaValue::from(has("dotnet")));
+    map.insert("has_nextjs".to_string(), JinjaValue::from(has("nextjs")));
+    map.insert(
+        "has_node".to_string(),
+        JinjaValue::from(has("node") || has("nextjs")),
+    );
+    map.insert("has_rust".to_string(), JinjaValue::from(has("rust")));
+    map.insert("has_go".to_string(), JinjaValue::from(has("go")));
+    map.insert("has_python".to_string(), JinjaValue::from(has("python")));
+    map.insert(
+        "has_embedded".to_string(),
+        JinjaValue::from(has("embedded")),
+    );
+    map.insert(
+        "has_terraform".to_string(),
+        JinjaValue::from(has("terraform")),
+    );
+    map.insert("has_k8s".to_string(), JinjaValue::from(has("k8s")));
+    map.insert("has_docker".to_string(), JinjaValue::from(has("docker")));
+    JinjaValue::from_serialize(&map)
+}
+
+/// Appends only lines from `rendered` that are not already present in `existing`.
+/// Returns `None` when every non-empty rule line is already present (idempotent).
+fn merge_append_lines(existing: &str, rendered: &str) -> Option<String> {
+    let norm_existing = existing.replace("\r\n", "\n");
+    let existing_lines: BTreeSet<&str> = norm_existing
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+
+    let norm_rendered = rendered.replace("\r\n", "\n");
+    let mut additions = Vec::new();
+    let mut added_rule = false;
+
+    for line in norm_rendered.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if !additions.is_empty() && additions.last().is_some_and(|l: &&str| !l.is_empty()) {
+                additions.push("");
+            }
+            continue;
+        }
+        if !existing_lines.contains(trimmed) {
+            if !trimmed.starts_with('#') {
+                added_rule = true;
+            }
+            additions.push(line);
+        }
+    }
+
+    if !added_rule {
+        return None;
+    }
+
+    while additions.last().is_some_and(|l| l.is_empty()) {
+        additions.pop();
+    }
+
+    let mut out = norm_existing.trim_end_matches('\n').to_string();
+    if !out.is_empty() {
+        out.push_str("\n\n");
+    }
+    out.push_str(&additions.join("\n"));
+    out.push('\n');
+    Some(out)
 }
 
 fn new_template_env<'a>() -> Environment<'a> {
@@ -2507,5 +2893,93 @@ mod tests {
                 .expect("read overwritten ci")
                 .contains("docker compose config --quiet")
         );
+    }
+
+    #[test]
+    fn init_kits_detects_stacks_merges_gitignore_idempotently_and_protects_existing_files() {
+        let catalog = Catalog::load_default().expect("default catalog");
+        let generator = ProjectGenerator::new(&catalog);
+        let temp = tempfile::tempdir().expect("tempdir");
+        let project_dir = temp.path().join("MyService");
+        fs::create_dir_all(&project_dir).expect("mkdir");
+        fs::write(
+            project_dir.join("Cargo.toml"),
+            "[package]\nname = \"demo\"\n",
+        )
+        .expect("cargo");
+        fs::write(project_dir.join(".gitignore"), "# custom\nmy-secret.txt\n").expect("gitignore");
+
+        let detected = detect_project_stacks(&project_dir);
+        assert_eq!(detected, vec!["rust".to_string()]);
+
+        let plan1 = generator
+            .init_kits(&InitKitsRequest {
+                project_dir: project_dir.clone(),
+                project_name: None,
+                stacks: Vec::new(),
+                kits: vec![
+                    "gitignore".to_string(),
+                    "docker".to_string(),
+                    "docker-compose".to_string(),
+                    "dockerignore".to_string(),
+                    "readme".to_string(),
+                    "license".to_string(),
+                ],
+                options: BTreeMap::from([
+                    ("port".to_string(), "9090".to_string()),
+                    ("license".to_string(), "Apache-2.0".to_string()),
+                ]),
+                force: false,
+            })
+            .expect("init kits");
+
+        assert_eq!(plan1.project_name, "MyService");
+        assert_eq!(plan1.stacks, vec!["rust".to_string()]);
+
+        let gi = fs::read_to_string(project_dir.join(".gitignore")).expect("read gitignore");
+        assert!(gi.contains("my-secret.txt"));
+        assert!(gi.contains("/target/"));
+        assert!(
+            fs::read_to_string(project_dir.join("Dockerfile"))
+                .expect("read dockerfile")
+                .contains("FROM rust:1-bookworm")
+        );
+        assert!(
+            fs::read_to_string(project_dir.join("docker-compose.yml"))
+                .expect("read compose")
+                .contains("9090:9090")
+        );
+        assert!(
+            fs::read_to_string(project_dir.join("LICENSE"))
+                .expect("read license")
+                .contains("Apache License")
+        );
+
+        // Second gitignore run is idempotent (no-op)
+        let plan2 = generator
+            .plan_init(&InitKitsRequest {
+                project_dir: project_dir.clone(),
+                project_name: None,
+                stacks: Vec::new(),
+                kits: vec!["gitignore".to_string()],
+                options: BTreeMap::new(),
+                force: false,
+            })
+            .expect("second gitignore plan");
+        assert!(plan2.is_noop());
+        assert_eq!(plan2.skipped_files, vec![".gitignore".to_string()]);
+
+        // Overwriting existing README without --force fails
+        let err = generator
+            .plan_init(&InitKitsRequest {
+                project_dir: project_dir.clone(),
+                project_name: None,
+                stacks: Vec::new(),
+                kits: vec!["readme".to_string()],
+                options: BTreeMap::new(),
+                force: false,
+            })
+            .unwrap_err();
+        assert!(matches!(err, GenerationError::FileAlreadyExists(p) if p == "README.md"));
     }
 }

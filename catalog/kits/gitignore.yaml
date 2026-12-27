@@ -1,0 +1,14 @@
+kind: kit
+id: gitignore
+displayName: Comprehensive .gitignore
+category: hygiene
+tier: core
+lastReviewed: "2026-12-27"
+summary:
+  tr: "Algılanan veya seçilen teknolojilere göre kapsamlı .gitignore üretir veya mevcut dosyaya eksik kuralları güvenle ekler."
+  en: "Generates a comprehensive, stack-aware .gitignore or safely appends missing rules to an existing file."
+options: []
+files:
+  - template: kits/gitignore/gitignore.sbn
+    target: .gitignore
+    merge: append-lines
